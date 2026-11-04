@@ -1,0 +1,62 @@
+// Shared helpers for the test programs.
+
+import "std/io";
+import "std/mem";
+import "std/conv";
+
+var g_checks: int32 = 0;
+var g_fails: int32 = 0;
+
+export fn t_ok(name: string, cond: bool) {
+  g_checks = g_checks + 1;
+  if (!cond) {
+    g_fails = g_fails + 1;
+    println("FAIL {name}");
+  }
+}
+
+export fn t_eq(name: string, got: int64, want: int64) {
+  g_checks = g_checks + 1;
+  if (got != want) {
+    g_fails = g_fails + 1;
+    println("FAIL {name}: got {got}, want {want}");
+  }
+}
+
+// A repeatable PRNG (xorshift64*).
+var g_rng: uint64 = 88172645463325252;
+export fn t_seed(s: uint64) { g_rng = s; if (g_rng == 0) { g_rng = 1; } }
+export fn t_rand() -> uint64 {
+  g_rng = g_rng ^ (g_rng >> 12);
+  g_rng = g_rng ^ (g_rng << 25);
+  g_rng = g_rng ^ (g_rng >> 27);
+  return g_rng * 2685821657736338717;
+}
+
+export fn t_done(what: string) -> int32 {
+  if (g_fails > 0) {
+    println("{what}: {g_fails} of {g_checks} checks failed");
+    return 1;
+  }
+  println("{what}: {g_checks} checks passed");
+  return 0;
+}
+
+/// Reads a whole file. Returns null (and *n = 0) when it cannot be read.
+export fn t_read_file(path: string, n: int64*) -> uint8* {
+  *n = 0;
+  var fp: cstring = fopen(cstr(path, &malloc), "rb");
+  if (fp == 0) { return (uint8*)0; }
+  var cap: int64 = 1 << 16;
+  var p: uint8* = (uint8*)malloc(cap);
+  var len: int64 = 0;
+  while (true) {
+    if (len + 65536 > cap) { cap = cap * 2; p = (uint8*)realloc(p, cap); }
+    var got: int64 = fread((cstring)(p + len), 1, 65536, fp);
+    len = len + got;
+    if (got < 65536) { break; }
+  }
+  fclose(fp);
+  *n = len;
+  return p;
+}

@@ -1,0 +1,67 @@
+// UTF-8 decoding, including the cases from Markus Kuhn's decoder stress test.
+import "font/core/utf8";
+import "tutil";
+import "std/mem";
+
+struct S { p: uint8*; n: int64; }
+fn bs(xs: int32[..]) -> S {
+  var r: S;
+  r.p = (uint8*)malloc((int64)xs.length + 1);
+  r.n = (int64)xs.length;
+  for i in 0..xs.length { r.p[i] = (uint8)xs[i]; }
+  return r;
+}
+fn count_cps(s: S) -> int64 { return font_utf8_count(s.p, s.n); }
+
+fn main() -> int32 {
+  var used: int64 = 0;
+  var a: S = bs(65, 195, 169, 226, 130, 172, 240, 159, 152, 128);
+  t_eq("ascii", (int64)font_utf8_decode(a.p, 10, 0, &used), 65);
+  t_eq("2-byte", (int64)font_utf8_decode(a.p, 10, 1, &used), 0xE9);
+  t_eq("2-byte used", used, 2);
+  t_eq("3-byte", (int64)font_utf8_decode(a.p, 10, 3, &used), 0x20AC);
+  t_eq("4-byte", (int64)font_utf8_decode(a.p, 10, 6, &used), 0x1F600);
+  t_eq("count", count_cps(a), 4);
+  t_ok("valid", font_utf8_valid(a.p, 10));
+  // Overlong, surrogate, too-large and truncated forms are each one U+FFFD.
+  var bad: S = bs(192, 175);
+  t_eq("overlong C0", count_cps(bad), 2);
+  t_ok("overlong invalid", !font_utf8_valid(bad.p, 2));
+  var sur: S = bs(237, 160, 128);
+  t_eq("surrogate", (int64)font_utf8_decode(sur.p, 3, 0, &used), 0xFFFD);
+  t_eq("surrogate used", used, 1);
+  t_eq("surrogate count", count_cps(sur), 3);
+  var big: S = bs(244, 144, 128, 128);
+  t_eq("too large count", count_cps(big), 4);
+  var trunc: S = bs(226, 130);
+  t_eq("truncated", count_cps(trunc), 1);
+  var mid: S = bs(226, 130, 65);
+  t_eq("truncated then A", count_cps(mid), 2);
+  var fffd: S = bs(239, 191, 189);
+  t_ok("real FFFD valid", font_utf8_valid(fffd.p, 3));
+  // Round trip for every scalar value.
+  var buf: uint8[4];
+  var okc: int64 = 0;
+  var cp: uint32 = 0;
+  while (cp <= 0x10FFFF) {
+    if (cp < 0xD800 || cp > 0xDFFF) {
+      var k: int32 = font_utf8_encode(cp, &buf[0]);
+      if (font_utf8_decode(&buf[0], (int64)k, 0, &used) == cp && used == (int64)k) { okc = okc + 1; }
+    }
+    cp = cp + 1;
+  }
+  t_eq("round trip all scalars", okc, 0x110000 - 0x800);
+  // Fuzz: random bytes never read past the end and always make progress.
+  t_seed(7);
+  var p: uint8* = (uint8*)malloc(4096);
+  for round in 0..200 {
+    var n: int64 = (int64)(t_rand() % 4096);
+    for i: int64 in 0..n { p[i] = (uint8)(t_rand() & 255); }
+    var i: int64 = 0;
+    var steps: int64 = 0;
+    while (i < n) { font_utf8_decode(p, n, i, &used); if (used < 1) { break; } i = i + used; steps = steps + 1; }
+    t_ok("fuzz progress", i == n && steps <= n);
+  }
+  free(p);
+  return t_done("utf8");
+}

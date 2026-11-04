@@ -1,2 +1,22 @@
-// font: fonts and text for Mettle. This file is the public facade.
-// See PLAN.md for the module layout and build order.
+// font: fonts and text for Mettle, in pure Mettle.
+//
+//   import "font/font";
+//
+// This file re-exports every module. Exported names start with font_,
+// Font or FONT_.
+//
+//   core/     UTF-8 and small helpers
+//   sfnt/     opening fonts, tables, cmap, metrics, names
+//   outline/  glyph outlines (TrueType glyf, CFF)
+
+import "font/core/vec";
+import "font/core/utf8";
+import "font/sfnt/face";
+import "font/sfnt/init";
+import "font/sfnt/cmap";
+import "font/sfnt/metrics";
+import "font/outline/path";
+import "font/outline/glyf";
+import "font/outline/cff";
+import "font/outline/outline";
+import "font/raster/raster";

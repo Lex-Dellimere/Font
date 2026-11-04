@@ -1,0 +1,25 @@
+// Opening real fonts; values checked against fontTools.
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+
+fn main() -> int32 {
+  var n: int64 = 0;
+  var data: uint8* = t_read_file("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", &n);
+  t_ok("read DejaVuSans", data != 0);
+  var f: FontFace;
+  t_eq("init", (int64)font_init(&f, data, n, 0), 0);
+  t_eq("upem", (int64)f.upem, 2048);
+  t_eq("glyphs", (int64)f.num_glyphs, 6253);
+  t_eq("outline", (int64)f.outline, (int64)FONT_OUTLINE_GLYF);
+  var g: int32 = font_glyph_index(&f, 65);
+  println("A -> {g} adv {font_advance(&f, g)} lsb {font_lsb(&f, g)}");
+  var p: FontPath;
+  t_ok("path A", font_glyph_path(&f, g, &p));
+  println("cmds {p.cmds.len} pts {p.pts.len / 2}");
+  var buf: uint8[256];
+  font_name(&f, FONT_NAME_FULL, &buf[0], 256);
+  print_cstr((cstring)&buf[0]); println("");
+  return t_done("sfnt");
+}

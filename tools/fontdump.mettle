@@ -1,0 +1,86 @@
+// fontdump: prints a font's metrics, cmap and outlines as text, so they can
+// be compared with fontTools (see tools/compare_fonttools.py).
+//
+//   fontdump FILE [INDEX]
+
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "font/font";
+
+fn read_file(path: cstring, n: int64*) -> uint8* {
+  *n = 0;
+  var fp: cstring = fopen(path, "rb");
+  if (fp == 0) { return (uint8*)0; }
+  var cap: int64 = 1 << 16;
+  var p: uint8* = (uint8*)malloc(cap);
+  var len: int64 = 0;
+  while (true) {
+    if (len + 65536 > cap) { cap = cap * 2; p = (uint8*)realloc(p, cap); }
+    var got: int64 = fread((cstring)(p + len), 1, 65536, fp);
+    len = len + got;
+    if (got < 65536) { break; }
+  }
+  fclose(fp);
+  *n = len;
+  return p;
+}
+
+// Prints v rounded to 2 decimals without a trailing ".00".
+fn num(v: float32) -> string {
+  var r: int64 = 0;
+  if (v >= 0.0) { r = (int64)(v * 100.0 + 0.5); } else { r = -(int64)(-v * 100.0 + 0.5); }
+  if (r % 100 == 0) { return "{r / 100}"; }
+  var neg: string = "";
+  if (r < 0) { neg = "-"; r = -r; }
+  var frac: int64 = r % 100;
+  if (frac < 10) { return "{neg}{r / 100}.0{frac}"; }
+  return "{neg}{r / 100}.{frac}";
+}
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 2) { println("usage: fontdump FILE [INDEX]"); return 2; }
+  var idx: int32 = 0;
+  if (argc > 2) {
+    match (str_to_i64(str_from_cstr(argv[2]))) {
+      case Ok(v): { idx = (int32)v; }
+      case Err(e): { }
+    }
+  }
+  var n: int64 = 0;
+  var data: uint8* = read_file(argv[1], &n);
+  if (data == 0) { println("cannot read"); return 1; }
+  var f: FontFace;
+  var st: int32 = font_init(&f, data, n, idx);
+  if (st != FONT_OK) { println("error {st}"); return 1; }
+  println("upem {f.upem} glyphs {f.num_glyphs} hhea {f.ascent} {f.descent} {f.line_gap}");
+  var cp: uint32 = 0;
+  while (cp <= 0x10FFFF) {
+    var g: int32 = font_glyph_index(&f, cp);
+    if (g != 0) { println("cmap {cp} {g}"); }
+    cp = cp + 1;
+  }
+  var p: FontPath;
+  for g in 0..f.num_glyphs {
+    println("adv {g} {font_advance(&f, g)} {font_lsb(&f, g)}");
+    font_path_clear(&p);
+    if (!font_glyph_path(&f, g, &p)) { println("path {g} BAD"); continue; }
+    var s: string = "path {g}";
+    var k: int64 = 0;
+    for i: int64 in 0..p.cmds.len {
+      var c: uint8 = p.cmds.data[i];
+      if (c == FONT_MOVE) { s = s + " M"; }
+      else if (c == FONT_LINE) { s = s + " L"; }
+      else if (c == FONT_QUAD) { s = s + " Q"; }
+      else if (c == FONT_CUBIC) { s = s + " C"; }
+      else { s = s + " Z"; }
+      var np: int64 = font_path_cmd_points(c);
+      for j: int64 in 0..np {
+        s = s + " " + num(p.pts.data[k]) + " " + num(p.pts.data[k + 1]);
+        k = k + 2;
+      }
+    }
+    println(s);
+  }
+  return 0;
+}

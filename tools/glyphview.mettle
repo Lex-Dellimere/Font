@@ -1,0 +1,35 @@
+// glyphview: prints a glyph as ASCII art (a debugging aid).
+//   glyphview FILE CHAR PX
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "font/font";
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 4) { println("usage: glyphview FILE CHAR PX"); return 2; }
+  var fp: cstring = fopen(argv[1], "rb");
+  if (fp == 0) { return 1; }
+  var data: uint8* = (uint8*)malloc(64 << 20);
+  var n: int64 = fread((cstring)data, 1, 64 << 20, fp);
+  fclose(fp);
+  var f: FontFace;
+  if (font_init(&f, data, n, 0) != FONT_OK) { return 1; }
+  var s: string = str_from_cstr(argv[2]);
+  var used: int64 = 0;
+  var cp: uint32 = font_utf8_decode(s.chars, (int64)s.length, 0, &used);
+  var px: int64 = 0;
+  match (str_to_i64(str_from_cstr(argv[3]))) { case Ok(v): { px = v; } case Err(e): { } }
+  var b: FontBitmap;
+  font_glyph_bitmap(&f, font_glyph_index(&f, cp), (float32)px, &b);
+  var ramp: string = " .:-=+*#%@";
+  println("{b.w}x{b.h} at {b.x},{b.y}");
+  for y in 0..b.h {
+    var line: string = "";
+    for x in 0..b.w {
+      var v: int32 = (int32)b.data[y * b.w + x] * 10 / 256;
+      line = line + str_from_bytes((cstring)(ramp.chars + v), 1);
+    }
+    println(line);
+  }
+  return 0;
+}

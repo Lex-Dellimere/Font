@@ -1,0 +1,216 @@
+// Rasteriser checks: exact areas of simple shapes, and agreement with a
+// 16x16 supersampled non-zero winding reference on real glyphs.
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+import "std/math";
+
+fn sum(b: FontBitmap*) -> int64 {
+  var s: int64 = 0;
+  for i: int64 in 0..(int64)b->w * (int64)b->h { s = s + (int64)b->data[i]; }
+  return s;
+}
+
+// Flattens the path finely into polygons (pixel space, y down).
+fn flatten(p: FontPath*, s: float32, tx: float32, ty: float32, xs: float32*, ys: float32*, starts: int64*, nc: int64*) -> int64 {
+  var n: int64 = 0;
+  var k: int64 = 0;
+  var cx: float32 = 0.0; var cy: float32 = 0.0;
+  *nc = 0;
+  for i: int64 in 0..p->cmds.len {
+    var c: uint8 = p->cmds.data[i];
+    var pts: float32* = p->pts.data + k;
+    if (c == FONT_MOVE) {
+      starts[*nc] = n; *nc = *nc + 1;
+      cx = pts[0] * s + tx; cy = ty - pts[1] * s;
+      xs[n] = cx; ys[n] = cy; n = n + 1;
+    } else if (c == FONT_LINE) {
+      cx = pts[0] * s + tx; cy = ty - pts[1] * s;
+      xs[n] = cx; ys[n] = cy; n = n + 1;
+    } else if (c == FONT_QUAD || c == FONT_CUBIC) {
+      var ax: float32 = cx; var ay: float32 = cy;
+      for step in 1..65 {
+        var t: float32 = (float32)step / 64.0;
+        var mt: float32 = 1.0 - t;
+        var x: float32 = 0.0; var y: float32 = 0.0;
+        if (c == FONT_QUAD) {
+          x = mt * mt * ax + 2.0 * mt * t * (pts[0] * s + tx) + t * t * (pts[2] * s + tx);
+          y = mt * mt * ay + 2.0 * mt * t * (ty - pts[1] * s) + t * t * (ty - pts[3] * s);
+        } else {
+          x = mt * mt * mt * ax + 3.0 * mt * mt * t * (pts[0] * s + tx) + 3.0 * mt * t * t * (pts[2] * s + tx) + t * t * t * (pts[4] * s + tx);
+          y = mt * mt * mt * ay + 3.0 * mt * mt * t * (ty - pts[1] * s) + 3.0 * mt * t * t * (ty - pts[3] * s) + t * t * t * (ty - pts[5] * s);
+        }
+        xs[n] = x; ys[n] = y; n = n + 1;
+      }
+      cx = xs[n - 1]; cy = ys[n - 1];
+    }
+    k = k + font_path_cmd_points(c) * 2;
+  }
+  return n;
+}
+
+// Reference coverage: 64 sub-scanlines per pixel row. On each one the
+// non-zero spans are found exactly from the edge crossings, so the only
+// error is the vertical sampling (under 1/128 of a pixel).
+fn ref_cover(xs: float32*, ys: float32*, starts: int64*, nc: int64, total: int64, w: int32, h: int32) -> float64* {
+  var cov: float64* = (float64*)malloc((int64)w * (int64)h * 8);
+  for i: int64 in 0..(int64)w * (int64)h { cov[i] = 0.0; }
+  var cx: float64* = (float64*)malloc(total * 8 + 8);
+  var cd: int32* = (int32*)malloc(total * 4 + 4);
+  for y in 0..h {
+    for sub in 0..64 {
+      var py: float64 = (float64)y + ((float64)sub + 0.5) / 64.0;
+      var n: int64 = 0;
+      for c: int64 in 0..nc {
+        var a: int64 = starts[c];
+        var e: int64 = total;
+        if (c + 1 < nc) { e = starts[c + 1]; }
+        for i: int64 in a..e {
+          var j: int64 = i + 1;
+          if (j == e) { j = a; }
+          var y0: float64 = (float64)ys[i]; var y1: float64 = (float64)ys[j];
+          if ((y0 <= py && y1 > py) || (y1 <= py && y0 > py)) {
+            var t: float64 = (py - y0) / (y1 - y0);
+            cx[n] = (float64)xs[i] + t * ((float64)xs[j] - (float64)xs[i]);
+            if (y1 > y0) { cd[n] = 1; } else { cd[n] = -1; }
+            n = n + 1;
+          }
+        }
+      }
+      // Insertion sort by x.
+      for i: int64 in 1..n {
+        var k: int64 = i;
+        while (k > 0 && cx[k - 1] > cx[k]) {
+          var tx: float64 = cx[k]; cx[k] = cx[k - 1]; cx[k - 1] = tx;
+          var td: int32 = cd[k]; cd[k] = cd[k - 1]; cd[k - 1] = td;
+          k = k - 1;
+        }
+      }
+      var wn: int32 = 0;
+      for i: int64 in 0..n {
+        var was: int32 = wn;
+        wn = wn + cd[i];
+        if (was != 0 && i > 0) {
+          // Span [cx[i-1], cx[i]] is inside: spread it over pixels.
+          var x0: float64 = cx[i - 1];
+          var x1: float64 = cx[i];
+          var px: int64 = (int64)floor(x0);
+          if (px < 0) { px = 0; }
+          while ((float64)px < x1 && px < (int64)w) {
+            var lo: float64 = fmax(x0, (float64)px);
+            var hi: float64 = fmin(x1, (float64)(px + 1));
+            if (hi > lo) { cov[(int64)y * (int64)w + px] = cov[(int64)y * (int64)w + px] + (hi - lo) / 64.0; }
+            px = px + 1;
+          }
+        }
+      }
+    }
+  }
+  free(cx); free(cd);
+  return cov;
+}
+
+// Mean absolute difference (0..255) between our bitmap and the reference.
+fn compare_glyph(f: FontFace*, g: int32, px: float32) -> float64 {
+  var p: FontPath;
+  font_glyph_path(f, g, &p);
+  var e: float64 = compare_path(&p, px / (float32)f->upem);
+  font_path_free(&p);
+  return e;
+}
+
+fn compare_path(p: FontPath*, s: float32) -> float64 {
+  var b: FontBitmap;
+  font_path_bitmap(p, s, s, 0.0, 0.0, &b);
+  if (b.w == 0) { return 0.0; }
+  var cap: int64 = p->cmds.len * 70 + 16;
+  var xs: float32* = (float32*)malloc(cap * 4);
+  var ys: float32* = (float32*)malloc(cap * 4);
+  var starts: int64* = (int64*)malloc(cap * 8);
+  var nc: int64 = 0;
+  var total: int64 = flatten(p, s, -(float32)b.x, -(float32)b.y, xs, ys, starts, &nc);
+  var cov: float64* = ref_cover(xs, ys, starts, nc, total, b.w, b.h);
+  var err: float64 = 0.0;
+  for i: int64 in 0..(int64)b.w * (int64)b.h {
+    var want: float64 = fmin(cov[i], 1.0) * 255.0;
+    err = err + fabs(want - (float64)b.data[i]);
+  }
+  free(xs); free(ys); free(starts); free(cov);
+  var mean: float64 = err / (float64)(b.w * b.h);
+  font_bitmap_free(&b);
+  return mean;
+}
+
+fn main() -> int32 {
+  // A 10 x 10 square at (0.5, 0.5) offset: exact area 100 pixels.
+  var p: FontPath;
+  font_path_move(&p, 0.0, 0.0);
+  font_path_line(&p, 10.0, 0.0);
+  font_path_line(&p, 10.0, 10.0);
+  font_path_line(&p, 0.0, 10.0);
+  font_path_close(&p);
+  var b: FontBitmap;
+  t_ok("square", font_path_bitmap(&p, 1.0, 1.0, 0.5, 0.5, &b));
+  t_eq("square w", (int64)b.w, 11);
+  t_ok("square area", sum(&b) >= 100 * 255 && sum(&b) <= 100 * 255 + 40);
+
+  t_eq("corner pixel", (int64)b.data[0], 64);
+  font_bitmap_free(&b);
+  // Triangle with area 50.
+  font_path_clear(&p);
+  font_path_move(&p, 0.0, 0.0);
+  font_path_line(&p, 10.0, 0.0);
+  font_path_line(&p, 0.0, 10.0);
+  font_path_close(&p);
+  font_path_bitmap(&p, 1.0, 1.0, 0.25, 0.75, &b);
+  var area: int64 = sum(&b);
+  t_ok("triangle area", area > 50 * 255 - 40 && area < 50 * 255 + 40);
+  font_bitmap_free(&b);
+  // Opposite winding cuts a hole.
+  font_path_move(&p, 2.0, 2.0);
+  font_path_line(&p, 2.0, 4.0);
+  font_path_line(&p, 4.0, 4.0);
+  font_path_line(&p, 4.0, 2.0);
+  font_path_close(&p);
+  font_path_bitmap(&p, 1.0, 1.0, 0.0, 0.0, &b);
+  t_eq("hole pixel", (int64)b.data[(10 - 3) * b.w + 3], 0);
+  font_bitmap_free(&b);
+  font_path_free(&p);
+
+  font_path_clear(&p);
+  font_path_move(&p, 0.0, 0.0);
+  font_path_line(&p, 12.0, 3.0);
+  font_path_line(&p, 0.0, 6.0);
+  font_path_close(&p);
+  t_ok("shallow triangle", compare_path(&p, 1.0) < 0.2);
+  font_path_clear(&p);
+  font_path_move(&p, 0.0, 0.0);
+  font_path_quad(&p, 10.0, 20.0, 20.0, 0.0);
+  font_path_close(&p);
+  t_ok("quad", compare_path(&p, 1.0) < 0.5);
+  font_path_free(&p);
+  // Real glyphs against the supersampled reference.
+  var fonts: string[2] = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf"];
+  for fi in 0..2 {
+    var n: int64 = 0;
+    var data: uint8* = t_read_file(fonts[fi], &n);
+    if (data == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    var f: FontFace;
+    font_init(&f, data, n, 0);
+    var text: string = "Rag@&%8Qg";
+    var worst: float64 = 0.0;
+    for i in 0..text.length {
+      var g: int32 = font_glyph_index(&f, (uint32)text[i]);
+      for size in 0..3 {
+        var px: float32 = 9.0 + (float32)size * 13.0;
+        var e: float64 = compare_glyph(&f, g, px);
+        if (e > worst) { worst = e; }
+      }
+    }
+    println("{fonts[fi]}: worst mean error {worst}");
+    t_ok("raster close to reference", worst < 2.0);
+    free(data);
+  }
+  return t_done("raster");
+}
