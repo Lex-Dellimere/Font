@@ -1,0 +1,68 @@
+// render_text: lays out a paragraph and writes it as a greyscale PGM image.
+//
+//   render_text FONT "some text" [SIZE] [WIDTH]  > out.pgm
+//
+// Shows the whole pipeline: open the font, lay the text out (shaping and
+// line breaking), rasterise each glyph and blend it into an image.
+
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "font/font";
+
+fn arg_num(s: cstring, dflt: float32) -> float32 {
+  match (str_to_i64(str_from_cstr(s))) {
+    case Ok(v): { return (float32)v; }
+    case Err(e): { return dflt; }
+  }
+}
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 3) { println("usage: render_text FONT TEXT [SIZE] [WIDTH] > out.pgm"); return 2; }
+  var fp: cstring = fopen(argv[1], "rb");
+  if (fp == 0) { println("cannot open font"); return 1; }
+  var data: uint8* = (uint8*)malloc(64 << 20);
+  var n: int64 = fread((cstring)data, 1, 64 << 20, fp);
+  fclose(fp);
+  var f: FontFace;
+  if (font_init(&f, data, n, 0) != FONT_OK) { println("not a font"); return 1; }
+
+  var o: FontLayoutOpts;
+  o.size = 24.0;
+  o.max_width = 400.0;
+  if (argc > 3) { o.size = arg_num(argv[3], 24.0); }
+  if (argc > 4) { o.max_width = arg_num(argv[4], 400.0); }
+  var text: string = str_from_cstr(argv[2]);
+  var l: FontLayout;
+  font_layout(&f, text.chars, (int64)text.length, &o, &l);
+
+  var w: int64 = (int64)o.max_width + 20;
+  var h: int64 = (int64)l.height + 20;
+  var img: uint8* = (uint8*)malloc(w * h);
+  mem_fill(img, 255, w * h);
+  var b: FontBitmap;
+  var s: float32 = o.size / (float32)f.upem;
+  for i: int64 in 0..l.glyphs.len {
+    var g: FontPlacedGlyph = l.glyphs.data[i];
+    // Keep the fractional pen position for sharper spacing.
+    var px: float32 = g.x + 10.0;
+    var py: float32 = g.y + 10.0;
+    var ix: int32 = (int32)px;
+    var iy: int32 = (int32)py;
+    if (!font_glyph_bitmap_scaled(&f, g.id, s, s, px - (float32)ix, py - (float32)iy, &b)) { continue; }
+    for y in 0..b.h {
+      for x in 0..b.w {
+        var dx: int64 = (int64)(ix + b.x + x);
+        var dy: int64 = (int64)(iy + b.y + y);
+        if (dx < 0 || dy < 0 || dx >= w || dy >= h) { continue; }
+        var c: int32 = (int32)b.data[y * b.w + x];
+        var d: int32 = (int32)img[dy * w + dx];
+        img[dy * w + dx] = (uint8)(d - (d * c) / 255);
+      }
+    }
+    font_bitmap_free(&b);
+  }
+  print("P5\n{w} {h}\n255\n");
+  fwrite((cstring)img, 1, w * h, get_stdout());
+  return 0;
+}

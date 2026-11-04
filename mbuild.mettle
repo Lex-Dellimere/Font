@@ -13,6 +13,9 @@ fn project() {
   mb_bin("fontdump", "tools/fontdump.mettle");
   mb_bin("glyphview", "tools/glyphview.mettle");
   mb_bin("shapedump", "tools/shapedump.mettle");
+  mb_bin("bench", "bench/bench.mettle");
+  mb_bin("render_text", "examples/render_text.mettle");
+  mb_bin("atlas", "examples/atlas.mettle");
   // `mbuild -p safe test`: every memory access is bounds checked.
   mb_profile("safe");
   mb_inherits("release");
@@ -20,4 +23,10 @@ fn project() {
 }
 
 fn deps() {
+}
+
+// bench: build the benchmark in release and run it (`mbuild bench`).
+fn cmd_bench(a: MbArgs*) -> int32 {
+  if (mb_mbuild("build -r") != 0) { return 1; }
+  return mb_cmd_run(mb_cmd(mb_out("bench", mb_os(), "release")));
 }

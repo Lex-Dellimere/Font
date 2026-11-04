@@ -87,6 +87,16 @@ fn is_ext_pict(cp: uint32) -> bool {
   return (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF) || cp == 0x2B50 || cp == 0x2B55;
 }
 
+// General category of an ASCII character without a table search.
+fn ascii_gc(cp: uint32) -> uint8 {
+  if (cp < 0x20 || cp == 0x7F) { return FONT_GC_Cc; }
+  if (cp == 0x20) { return FONT_GC_Zs; }
+  if (cp >= 0x30 && cp <= 0x39) { return FONT_GC_Nd; }
+  if (cp >= 0x41 && cp <= 0x5A) { return FONT_GC_Lu; }
+  if (cp >= 0x61 && cp <= 0x7A) { return FONT_GC_Ll; }
+  return font_ucd_gc(cp);
+}
+
 // Sets the Unicode properties HarfBuzz keeps per character
 // (hb_set_unicode_props): category, combining class, ignorable, and
 // "continuation" for marks, ZWJ (and the pictograph after it), emoji
@@ -97,6 +107,13 @@ fn set_props(b: FontBuffer*) {
   while (i < n) {
     var x: FontGlyph* = &b->g.data[i];
     var cp: uint32 = x->cp;
+    if (cp < 0x80) {
+      x->gc = ascii_gc(cp);
+      x->ccc = (uint8)0;
+      x->uflags = (uint8)0;
+      i = i + 1;
+      continue;
+    }
     x->gc = font_ucd_gc(cp);
     x->ccc = font_ucd_ccc(cp);
     x->uflags = (uint8)0;
@@ -136,6 +153,7 @@ fn has_glyph(f: FontFace*, cp: uint32) -> bool { return font_glyph_index(f, cp) 
 fn put_char(out: FontVec<FontGlyph>*, x: FontGlyph*, cp: uint32) {
   var y: FontGlyph = *x;
   y.cp = cp;
+  y.id = -1;
   y.gc = font_ucd_gc(cp);
   y.ccc = font_ucd_ccc(cp);
   y.uflags = x->uflags;
@@ -185,7 +203,16 @@ fn normalize(f: FontFace*, b: FontBuffer*) -> bool {
     // A character with marks after it is decomposed fully; a lone one
     // only when the font lacks it.
     var lone: bool = !(i + 1 < n && is_mark_gc(b->g.data[i + 1].gc)) && !is_mark_gc(x->gc);
-    if (lone && has_glyph(f, x->cp)) { font_vec_push<FontGlyph>(&out, *x); i = i + 1; continue; }
+    if (lone) {
+      var gl: int32 = font_glyph_index(f, x->cp);
+      if (gl != 0) {
+        var y: FontGlyph = *x;
+        y.id = gl;
+        font_vec_push<FontGlyph>(&out, y);
+        i = i + 1;
+        continue;
+      }
+    }
     if (decompose(f, x, &out, lone, x->cp, 0) == 0) { font_vec_push<FontGlyph>(&out, *x); }
     i = i + 1;
   }
@@ -220,6 +247,7 @@ fn normalize(f: FontFace*, b: FontBuffer*) -> bool {
         if (c != 0 && has_glyph(f, c)) {
           var st: FontGlyph* = &b->g.data[starter];
           st->cp = c;
+          st->id = -1;
           st->gc = font_ucd_gc(c);
           st->ccc = font_ucd_ccc(c);
           if (y.cluster < st->cluster) { st->cluster = y.cluster; }
@@ -262,6 +290,7 @@ export fn font_shape(f: FontFace*, text: uint8*, len: int64, opts: FontShapeOpts
     var x: FontGlyph;
     x.cluster = (int32)i;
     x.cp = cp;
+    x.id = -1;
     x.attach = -1;
     if (!font_vec_push<FontGlyph>(&buf->g, x)) { return false; }
     i = i + used;
@@ -275,7 +304,7 @@ export fn font_shape(f: FontFace*, text: uint8*, len: int64, opts: FontShapeOpts
   var has_gdef: bool = f->gdef != 0;
   for k: int64 in 0..buf->g.len {
     var x: FontGlyph* = &buf->g.data[k];
-    x->id = font_glyph_index(f, x->cp);
+    if (x->id < 0) { x->id = font_glyph_index(f, x->cp); }
     if (is_var_selector(x->cp) && k > 0) {
       var prev: FontGlyph* = &buf->g.data[k - 1];
       prev->id = font_glyph_index_vs(f, prev->cp, x->cp);

@@ -1,0 +1,93 @@
+// Benchmark: rasterising, SDF, shaping and layout speed.
+//
+//   mbuild bench
+//
+// Compare with FreeType and HarfBuzz on the same work using
+// `python3 tools/bench_reference.py` (it calls the system libraries).
+
+import "std/io";
+import "std/mem";
+import "std/bench";
+import "font/font";
+
+fn read_file(path: string, n: int64*) -> uint8* {
+  *n = 0;
+  var fp: cstring = fopen(cstr(path, &malloc), "rb");
+  if (fp == 0) { return (uint8*)0; }
+  var p: uint8* = (uint8*)malloc(64 << 20);
+  *n = fread((cstring)p, 1, 64 << 20, fp);
+  fclose(fp);
+  return p;
+}
+
+fn per_sec(count: int64, us: int64) -> int64 {
+  if (us <= 0) { return 0; }
+  return count * 1000000 / us;
+}
+
+fn raster(f: FontFace*, px: float32, rounds: int32) -> int64 {
+  var b: FontBitmap;
+  var t0: int64 = bench_time_us();
+  var count: int64 = 0;
+  for r in 0..rounds {
+    for cp in 33..127 {
+      font_glyph_bitmap(f, font_glyph_index(f, (uint32)cp), px, &b);
+      font_bitmap_free(&b);
+      count = count + 1;
+    }
+  }
+  return per_sec(count, bench_time_us() - t0);
+}
+
+fn sdf(f: FontFace*, multi: bool) -> int64 {
+  var b: FontBitmap;
+  var t0: int64 = bench_time_us();
+  var count: int64 = 0;
+  for cp in 33..127 {
+    var g: int32 = font_glyph_index(f, (uint32)cp);
+    if (multi) { font_glyph_msdf(f, g, 32.0, 4.0, &b); } else { font_glyph_sdf(f, g, 32.0, 4.0, &b); }
+    font_bitmap_free(&b);
+    count = count + 1;
+  }
+  return per_sec(count, bench_time_us() - t0);
+}
+
+fn main() -> int32 {
+  var fonts: string[2] = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf"];
+  var para: string = "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. Waltz, bad nymph, for quick jigs vex! office affluent fjord. ";
+  var text: string = "";
+  for i in 0..10 { text = text + para; }
+  println("work                         {fonts[0]}  /  {fonts[1]}");
+  var res: int64[12];
+  for fi in 0..2 {
+    var n: int64 = 0;
+    var data: uint8* = read_file(fonts[fi], &n);
+    if (data == 0) { println("missing {fonts[fi]}"); return 1; }
+    var f: FontFace;
+    font_init(&f, data, n, 0);
+    res[fi * 6 + 0] = raster(&f, 16.0, 40);
+    res[fi * 6 + 1] = raster(&f, 64.0, 10);
+    res[fi * 6 + 2] = sdf(&f, false);
+    res[fi * 6 + 3] = sdf(&f, true);
+    var buf: FontBuffer;
+    var t0: int64 = bench_time_us();
+    for r in 0..200 { font_shape(&f, text.chars, (int64)text.length, (FontShapeOpts*)0, &buf); }
+    res[fi * 6 + 4] = per_sec(200 * (int64)text.length, bench_time_us() - t0);
+    font_buffer_free(&buf);
+    var o: FontLayoutOpts;
+    o.size = 16.0;
+    o.max_width = 300.0;
+    var l: FontLayout;
+    t0 = bench_time_us();
+    for r in 0..200 { font_layout(&f, text.chars, (int64)text.length, &o, &l); }
+    res[fi * 6 + 5] = per_sec(200 * (int64)text.length, bench_time_us() - t0);
+    font_layout_free(&l);
+  }
+  println("raster 16 px (glyphs/s)      {res[0]}  /  {res[6]}");
+  println("raster 64 px (glyphs/s)      {res[1]}  /  {res[7]}");
+  println("SDF 32 px (glyphs/s)         {res[2]}  /  {res[8]}");
+  println("MSDF 32 px (glyphs/s)        {res[3]}  /  {res[9]}");
+  println("shape (bytes/s)              {res[4]}  /  {res[10]}");
+  println("layout, wrapped (bytes/s)    {res[5]}  /  {res[11]}");
+  return 0;
+}

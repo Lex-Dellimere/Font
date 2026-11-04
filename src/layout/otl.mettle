@@ -213,12 +213,14 @@ export struct OtlCtx {
   around: bool;      // matching backtrack or lookahead (ZWNJ is skipped there)
   work: int64;       // operations left before we give up (stops runaway fonts)
   limit: int64;      // most glyphs the buffer may grow to
+  deleted: int64;    // glyphs marked deleted in this lookup pass
   pos: FontVec<int64>;
 }
 
 // Default ignorables (ZWJ, variation selectors, ...) are passed over while
 // matching, except that ZWNJ stops GSUB matches (HarfBuzz auto-zwnj/zwj).
 fn ctx_skip(c: OtlCtx*, x: FontGlyph*) -> bool {
+  if ((x->uflags & FONT_UF_DELETED) != (uint8)0) { return true; }
   if ((x->uflags & FONT_UF_IGNORABLE) != (uint8)0) {
     if (!(c->gsub && !c->around && x->cp == 0x200C)) { return true; }
   }
@@ -400,4 +402,89 @@ export fn otl_context(c: OtlCtx*, st: int64, chain: bool, i: int64, r: OtlRule*)
     return true;
   }
   return false;
+}
+
+// ---- Lookup digests ----
+// A digest is three 64-bit masks over different bits of the glyph number,
+// like HarfBuzz's hb_set_digest_t. When any mask lacks a glyph's bit, no
+// sub-table of the lookup can start at that glyph, so it is skipped
+// without reading the coverage tables.
+
+export struct OtlDigest { m0: uint64; m4: uint64; m9: uint64; }
+
+fn dg_bits(lo: uint32, hi: uint32, shift: uint32) -> uint64 {
+  var a: uint32 = lo >> shift;
+  var b: uint32 = hi >> shift;
+  if (b - a >= 63) { return 0xFFFFFFFFFFFFFFFF; }
+  var m: uint64 = 0;
+  var v: uint32 = a;
+  while (v <= b) { m = m | ((uint64)1 << (uint64)(v & 63)); v = v + 1; }
+  return m;
+}
+
+fn dg_add_range(d: OtlDigest*, lo: uint32, hi: uint32) {
+  d->m0 = d->m0 | dg_bits(lo, hi, 0);
+  d->m4 = d->m4 | dg_bits(lo, hi, 4);
+  d->m9 = d->m9 | dg_bits(lo, hi, 9);
+}
+
+fn dg_all(d: OtlDigest*) {
+  d->m0 = 0xFFFFFFFFFFFFFFFF; d->m4 = 0xFFFFFFFFFFFFFFFF; d->m9 = 0xFFFFFFFFFFFFFFFF;
+}
+
+fn dg_coverage(f: FontFace*, d: OtlDigest*, o: int64) {
+  if (o == 0) { return; }
+  var fmt: uint32 = font_u16(f, o);
+  var n: int64 = (int64)font_u16(f, o + 2);
+  if (fmt == 1) {
+    for i: int64 in 0..n { var g: uint32 = font_u16(f, o + 4 + i * 2); dg_add_range(d, g, g); }
+  } else if (fmt == 2) {
+    for i: int64 in 0..n {
+      var lo: uint32 = font_u16(f, o + 4 + i * 6);
+      var hi: uint32 = font_u16(f, o + 6 + i * 6);
+      if (hi >= lo) { dg_add_range(d, lo, hi); }
+    }
+  } else {
+    dg_all(d);
+  }
+}
+
+/// True when the digest may contain glyph g.
+export fn otl_digest_may(d: OtlDigest*, g: int32) -> bool {
+  var u: uint64 = (uint64)(uint32)g;
+  return ((d->m0 >> (u & 63)) & 1) != 0 && ((d->m4 >> ((u >> 4) & 63)) & 1) != 0 && ((d->m9 >> ((u >> 9) & 63)) & 1) != 0;
+}
+
+/// Digest of the glyphs that can start a match in lookup lk (GSUB when
+/// gpos is false). Unknown sub-table kinds accept every glyph.
+export fn otl_lookup_digest(f: FontFace*, lk: int64, gpos: bool, d: OtlDigest*) {
+  d->m0 = 0; d->m4 = 0; d->m9 = 0;
+  var typ: uint32 = font_u16(f, lk);
+  var n: int64 = (int64)font_u16(f, lk + 4);
+  var ext: uint32 = 7;
+  var ctx: uint32 = 5;
+  if (gpos) { ext = 9; ctx = 7; }
+  for s: int64 in 0..n {
+    var st: int64 = otl_off16(f, lk, lk + 6 + s * 2);
+    if (st == 0) { continue; }
+    var t: uint32 = typ;
+    if (t == ext) {
+      t = font_u16(f, st + 2);
+      st = st + (int64)font_u32(f, st + 4);
+    }
+    var fmt: uint32 = font_u16(f, st);
+    if ((t == ctx || t == ctx + 1) && fmt == 3) {
+      if (t == ctx) { dg_coverage(f, d, otl_off16(f, st, st + 6)); }
+      else {
+        var nb: int64 = (int64)font_u16(f, st + 2);
+        dg_coverage(f, d, otl_off16(f, st, st + 4 + nb * 2 + 2));
+      }
+    } else if (t >= 1 && t <= ctx + 1) {
+      dg_coverage(f, d, otl_off16(f, st, st + 2));
+    } else if (!gpos && t == 8) {
+      dg_coverage(f, d, otl_off16(f, st, st + 2));
+    } else {
+      dg_all(d);
+    }
+  }
 }

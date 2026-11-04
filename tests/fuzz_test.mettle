@@ -1,0 +1,102 @@
+// Fuzzing: damaged fonts must never crash or hang. Each round copies a
+// real font, damages it (bytes flipped inside one table, a table's start
+// overwritten, or the file cut short) and runs every public entry point
+// on the result. Run it with `mbuild -p safe test fuzz` too, where every
+// memory access is bounds checked.
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+
+// Distance fields are slow on damaged glyphs with huge boxes, so only a
+// limited number are made per font.
+var g_sdf_left: int32 = 0;
+
+fn exercise(p: uint8*, n: int64) {
+  font_count(p, n);
+  var f: FontFace;
+  if (font_init(&f, p, n, 0) != FONT_OK) { return; }
+  var name: uint8[64];
+  font_name(&f, FONT_NAME_FULL, &name[0], 64);
+  var path: FontPath;
+  var b: FontBitmap;
+  for k in 0..48 {
+    var g: int32 = (int32)(t_rand() % (uint64)(f.num_glyphs + 4));
+    if (k < 20) { g = font_glyph_index(&f, (uint32)(65 + k)); }
+    font_advance(&f, g);
+    font_lsb(&f, g);
+    font_path_clear(&path);
+    font_glyph_path(&f, g, &path);
+    if (font_glyph_bitmap(&f, g, 14.0, &b)) { font_bitmap_free(&b); }
+    if (k < 2 && g_sdf_left > 0) {
+      g_sdf_left = g_sdf_left - 1;
+      if (font_glyph_sdf(&f, g, 12.0, 2.0, &b)) { font_bitmap_free(&b); }
+      if (font_glyph_msdf(&f, g, 12.0, 2.0, &b)) { font_bitmap_free(&b); }
+    }
+    font_kern(&f, g, g + 1);
+  }
+  font_path_free(&path);
+  var text: string = "office fluff AVATAR Wavy, é ạ̀ q̣̇ Ёжик 12/34 fi‍fi";
+  var buf: FontBuffer;
+  font_shape(&f, text.chars, (int64)text.length, (FontShapeOpts*)0, &buf);
+  font_buffer_free(&buf);
+  var o: FontLayoutOpts;
+  o.size = 13.0;
+  o.max_width = 60.0;
+  var l: FontLayout;
+  font_layout(&f, text.chars, (int64)text.length, &o, &l);
+  font_layout_free(&l);
+  var a: FontAtlas;
+  if (font_atlas_init(&a, 64, 64, 128, 1)) {
+    for k in 0..10 { font_atlas_glyph(&a, &f, font_glyph_index(&f, (uint32)(97 + k)), 20.0, k & 3, FONT_ATLAS_COVERAGE); }
+    font_atlas_free(&a);
+  }
+}
+
+fn main() -> int32 {
+  var fonts: string[3] = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+                          "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf",
+                          "/usr/share/fonts/truetype/gentium/Gentium-R.ttf"];
+  var rounds: int32 = 150;
+  t_seed(12345);
+  for fi in 0..3 {
+    var n: int64 = 0;
+    var src: uint8* = t_read_file(fonts[fi], &n);
+    if (src == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    var p: uint8* = (uint8*)malloc(n);
+    var f0: FontFace;
+    font_init(&f0, src, n, 0);
+    var ntab: int64 = ((int64)src[4] << 8) | (int64)src[5];
+    g_sdf_left = 40;
+    for r in 0..rounds {
+      mem_copy(p, src, n);
+      var m: int64 = n;
+      var kind: uint64 = t_rand() % 4;
+      // Pick a table to damage.
+      var rec: int64 = 12 + (int64)(t_rand() % (uint64)ntab) * 16;
+      var off: int64 = ((int64)src[rec + 8] << 24) | ((int64)src[rec + 9] << 16) | ((int64)src[rec + 10] << 8) | (int64)src[rec + 11];
+      var len: int64 = ((int64)src[rec + 12] << 24) | ((int64)src[rec + 13] << 16) | ((int64)src[rec + 14] << 8) | (int64)src[rec + 15];
+      if (len < 1) { len = 1; }
+      if (kind == 0) {
+        for k in 0..16 { var at: int64 = off + (int64)(t_rand() % (uint64)len); if (at < n) { p[at] = (uint8)(t_rand() & 255); } }
+      } else if (kind == 1) {
+        var lim: int64 = len;
+        if (lim > 64) { lim = 64; }
+        for k: int64 in 0..lim { if (off + k < n) { p[off + k] = (uint8)(t_rand() & 255); } }
+      } else if (kind == 2) {
+        m = (int64)(t_rand() % (uint64)n);
+      } else {
+        for k in 0..32 { var at: int64 = off + (int64)(t_rand() % (uint64)len); if (at < n) { p[at] = (uint8)255; } }
+      }
+      exercise(p, m);
+    }
+    // Pure noise and empty input too.
+    for k: int64 in 0..4096 { p[k] = (uint8)(t_rand() & 255); }
+    exercise(p, 4096);
+    exercise(p, 0);
+    t_ok("survived {fonts[fi]}", true);
+    free(p);
+    free(src);
+  }
+  return t_done("fuzz");
+}

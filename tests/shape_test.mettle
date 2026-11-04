@@ -1,0 +1,87 @@
+// Shaping: glyphs, clusters, advances and offsets must equal HarfBuzz's
+// OpenType shaper (tests/data/shape_expected.txt, made with
+// tools/compare_harfbuzz.py) for the texts in tests/data/shape_texts.txt.
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+import "std/conv";
+
+fn format(b: FontBuffer*) -> string {
+  var out: string = "[";
+  for i: int64 in 0..b->g.len {
+    var x: FontGlyph = b->g.data[i];
+    if (i > 0) { out = out + "|"; }
+    out = out + "{x.id}={x.cluster}";
+    if (x.x_off != 0 || x.y_off != 0) { out = out + "@{x.x_off},{x.y_off}"; }
+    out = out + "+{x.x_adv}";
+  }
+  return out + "]";
+}
+
+// Splits data[0..n] into lines (without the newline).
+fn lines(p: uint8*, n: int64, starts: int64*, lens: int64*, max: int64) -> int64 {
+  var c: int64 = 0;
+  var s: int64 = 0;
+  for i: int64 in 0..n + 1 {
+    if (i == n || p[i] == (uint8)10) {
+      if (i > s && c < max) { starts[c] = s; lens[c] = i - s; c = c + 1; }
+      s = i + 1;
+    }
+  }
+  return c;
+}
+
+fn main() -> int32 {
+  var fonts: string[3] = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                          "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf",
+                          "/usr/share/fonts/truetype/gentium/Gentium-R.ttf"];
+  var tn: int64 = 0;
+  var tp: uint8* = t_read_file("tests/data/shape_texts.txt", &tn);
+  var en: int64 = 0;
+  var ep: uint8* = t_read_file("tests/data/shape_expected.txt", &en);
+  t_ok("test data", tp != 0 && ep != 0);
+  if (tp == 0 || ep == 0) { return t_done("shape"); }
+  var ts: int64[64]; var tl: int64[64];
+  var nt: int64 = lines(tp, tn, &ts[0], &tl[0], 64);
+  var es: int64[256]; var el: int64[256];
+  var ne: int64 = lines(ep, en, &es[0], &el[0], 256);
+  var b: FontBuffer;
+  for fi in 0..3 {
+    var n: int64 = 0;
+    var data: uint8* = t_read_file(fonts[fi], &n);
+    if (data == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    var f: FontFace;
+    font_init(&f, data, n, 0);
+    for e: int64 in 0..ne {
+      var line: string = str_from_bytes((cstring)(ep + es[e]), el[e]);
+      if (line[0] == '#') { continue; }
+      // "font<TAB>text<TAB>glyphs"
+      var t1: int64 = 0;
+      while (t1 < el[e] && ep[es[e] + t1] != (uint8)9) { t1 = t1 + 1; }
+      var t2: int64 = t1 + 1;
+      while (t2 < el[e] && ep[es[e] + t2] != (uint8)9) { t2 = t2 + 1; }
+      var fidx: int64 = 0;
+      var tidx: int64 = 0;
+      match (str_to_i64(str_slice(line, 0, t1))) { case Ok(v): { fidx = v; } case Err(x): { } }
+      match (str_to_i64(str_slice(line, t1 + 1, t2 - t1 - 1))) { case Ok(v): { tidx = v; } case Err(x): { } }
+      if (fidx != (int64)fi || tidx >= nt) { continue; }
+      var want: string = str_slice(line, t2 + 1, el[e] - t2 - 1);
+      font_shape(&f, tp + ts[tidx], tl[tidx], (FontShapeOpts*)0, &b);
+      var got: string = format(&b);
+      t_ok("shape font {fi} text {tidx}", got == want);
+      if (got != want) { println("  got  {got}\n  want {want}"); }
+    }
+    // Features can be switched: no ligatures, and small caps where present.
+    var o: FontShapeOpts;
+    font_shape_feature(&o, "liga", false);
+    var office: string = "office";
+    font_shape(&f, office.chars, 6, &o, &b);
+    t_eq("liga off keeps 6 glyphs", b.g.len, 6);
+    font_shape(&f, office.chars, 6, (FontShapeOpts*)0, &b);
+    t_ok("liga on joins", b.g.len < 6 || fi == 2);
+    free(data);
+  }
+  font_buffer_free(&b);
+  return t_done("shape");
+}

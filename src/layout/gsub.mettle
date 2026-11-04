@@ -43,8 +43,10 @@ fn sub_multiple(c: OtlCtx*, st: int64, i: int64) -> int64 {
   if (seq == 0) { return -1; }
   var n: int64 = (int64)font_u16(f, seq);
   if (n == 0) {
-    font_buffer_remove(c->buf, i);   // deleting a glyph is allowed
-    return i;
+    // Deleting a glyph is allowed.
+    c->buf->g.data[i].uflags = c->buf->g.data[i].uflags | FONT_UF_DELETED;
+    c->deleted = c->deleted + 1;
+    return i + 1;
   }
   if (c->buf->g.len + n - 1 > c->limit) { return -1; }
   if (!font_buffer_insert(c->buf, i, n - 1)) { return -1; }
@@ -119,13 +121,12 @@ fn sub_ligature(c: OtlCtx*, st: int64, i: int64) -> int64 {
     c->buf->g.data[i].lig_id = (uint8)lid;
     c->buf->g.data[i].lig_comp = (uint8)0;
     if (c->buf->g.data[i].cls == (uint8)0) { c->buf->g.data[i].cls = (uint8)2; }
-    var removed: int64 = 0;
-    var qq: int64 = npos - 1;
-    while (qq >= 1) {
-      font_buffer_remove(c->buf, c->pos.data[qq]);
-      removed = removed + 1;
-      qq = qq - 1;
+    // The other components are marked and dropped at the end of the pass.
+    for qq: int64 in 1..npos {
+      var d: FontGlyph* = &c->buf->g.data[c->pos.data[qq]];
+      d->uflags = d->uflags | FONT_UF_DELETED;
     }
+    c->deleted = c->deleted + npos - 1;
     return i + 1;
   }
   return -1;
@@ -177,6 +178,7 @@ fn apply_context(c: OtlCtx*, st: int64, chain: bool, i: int64) -> int64 {
 // Applies lookup li once at position i (used from context rules).
 fn apply_nested(c: OtlCtx*, li: int32, i: int64) {
   if (c->depth >= 8 || i < 0 || i >= c->buf->g.len) { return; }
+  if ((c->buf->g.data[i].uflags & FONT_UF_DELETED) != (uint8)0) { return; }
   var lk: int64 = otl_lookup(c->f, c->table, li);
   if (lk == 0) { return; }
   var saved_flag: uint32 = c->flag;
@@ -257,12 +259,14 @@ export fn font_gsub_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32
       }
       continue;
     }
+    var dg: OtlDigest;
+    otl_lookup_digest(f, lk, false, &dg);
     var i: int64 = 0;
     while (i < buf->g.len) {
       c.work = c.work - 1;
-      if (c.work < 0) { font_vec_free<int64>(&c.pos); return; }
+      if (c.work < 0) { font_buffer_compact(buf); font_vec_free<int64>(&c.pos); return; }
       var next: int64 = -1;
-      if (!otl_skip(f, &buf->g.data[i], c.flag, c.markset)) {
+      if ((buf->g.data[i].uflags & FONT_UF_DELETED) == (uint8)0 && otl_digest_may(&dg, buf->g.data[i].id) && !otl_skip(f, &buf->g.data[i], c.flag, c.markset)) {
         for s: int64 in 0..n {
           var st: int64 = otl_off16(f, lk, lk + 6 + s * 2);
           if (st == 0) { continue; }
@@ -274,6 +278,7 @@ export fn font_gsub_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32
       }
       if (next < 0) { i = i + 1; } else { i = next; }
     }
+    if (c.deleted > 0) { font_buffer_compact(buf); c.deleted = 0; }
   }
   font_vec_free<int64>(&c.pos);
 }

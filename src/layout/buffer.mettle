@@ -22,6 +22,7 @@ export struct FontGlyph {
 
 export const FONT_UF_IGNORABLE: uint8 = 1;     // default ignorable character
 export const FONT_UF_CONTINUE: uint8 = 2;      // continues the grapheme before it
+export const FONT_UF_DELETED: uint8 = 0x80;    // removed by GSUB, dropped at the end of the lookup
 
 export struct FontBuffer {
   g: FontVec<FontGlyph>;
@@ -53,6 +54,17 @@ export fn font_buffer_insert(b: FontBuffer*, at: int64, count: int64) -> bool {
   for k: int64 in 1..count + 1 { b->g.data[at + k] = b->g.data[at]; }
   b->g.len = b->g.len + count;
   return true;
+}
+
+/// Drops glyphs marked FONT_UF_DELETED, keeping the order of the rest.
+export fn font_buffer_compact(b: FontBuffer*) {
+  var w: int64 = 0;
+  for i: int64 in 0..b->g.len {
+    if ((b->g.data[i].uflags & FONT_UF_DELETED) != (uint8)0) { continue; }
+    if (w != i) { b->g.data[w] = b->g.data[i]; }
+    w = w + 1;
+  }
+  b->g.len = w;
 }
 
 /// Removes glyph `at`.

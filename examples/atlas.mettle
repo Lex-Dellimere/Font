@@ -1,0 +1,43 @@
+// atlas: packs the printable ASCII glyphs of a font into a glyph atlas at
+// three sizes and writes the atlas as a PGM image (or MSDF as PPM).
+//
+//   atlas FONT [msdf] > atlas.pgm
+//
+// A real program would upload a.pixels to a texture and draw quads using
+// the FontAtlasGlyph rectangles; font_atlas_glyph returns the same entry
+// on later calls, so it can be called for every glyph of every frame.
+
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "font/font";
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 2) { println("usage: atlas FONT [msdf] > atlas.pgm"); return 2; }
+  var fp: cstring = fopen(argv[1], "rb");
+  if (fp == 0) { println("cannot open font"); return 1; }
+  var data: uint8* = (uint8*)malloc(64 << 20);
+  var n: int64 = fread((cstring)data, 1, 64 << 20, fp);
+  fclose(fp);
+  var f: FontFace;
+  if (font_init(&f, data, n, 0) != FONT_OK) { println("not a font"); return 1; }
+  var msdf: bool = argc > 2 && str_from_cstr(argv[2]) == "msdf";
+  var a: FontAtlas;
+  var kind: int32 = FONT_ATLAS_COVERAGE;
+  var ch: int32 = 1;
+  if (msdf) { kind = FONT_ATLAS_MSDF; ch = 3; }
+  font_atlas_init(&a, 512, 128, 2048, ch);
+  var sizes: float32[3] = [14.0, 24.0, 40.0];
+  for si in 0..3 {
+    for cp in 33..127 {
+      if (font_atlas_glyph(&a, &f, font_glyph_index(&f, (uint32)cp), sizes[si], 0, kind) == 0) {
+        println("atlas full");
+        return 1;
+      }
+    }
+  }
+  if (msdf) { print("P6\n{a.w} {a.h}\n255\n"); } else { print("P5\n{a.w} {a.h}\n255\n"); }
+  fwrite((cstring)a.pixels, 1, (int64)a.w * (int64)a.h * (int64)ch, get_stdout());
+  font_atlas_free(&a);
+  return 0;
+}
