@@ -1,0 +1,16 @@
+// mbuild.mettle: the project file for font. `mbuild help` lists its commands.
+//
+// Layout: src/font.mettle is the facade; modules sit in src/<area>/.
+// Tests: tests/<name>_test.mettle, run with `mbuild test` and `mbuild test -r`.
+import "mbuild/api";
+
+fn project() {
+  mb_package("font", "0.1.0");
+  mb_meta("description", "fonts and text in pure Mettle: TrueType/OpenType parsing, kerning, rasterising, SDF, glyph atlas, layout");
+  mb_meta("license", "Apache-2.0");
+  mb_meta("repository", "https://github.com/Lex-Dellimere/Font");
+  mb_import_root("src");
+}
+
+fn deps() {
+}
