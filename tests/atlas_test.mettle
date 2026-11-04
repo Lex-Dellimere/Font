@@ -1,0 +1,73 @@
+// Atlas: glyphs are cached, never overlap, stay inside, and match a fresh
+// rasterisation; the atlas grows when full.
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+
+fn main() -> int32 {
+  var n: int64 = 0;
+  var data: uint8* = t_read_file("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", &n);
+  if (data == 0) { println("skip: DejaVuSans not installed"); return t_done("atlas"); }
+  var f: FontFace;
+  font_init(&f, data, n, 0);
+  var a: FontAtlas;
+  t_ok("init", font_atlas_init(&a, 256, 64, 1024, 1));
+  var rects: FontAtlasGlyph[400];
+  var nr: int32 = 0;
+  for cp in 33..127 {
+    for sz in 0..4 {
+      var g: int32 = font_glyph_index(&f, (uint32)cp);
+      var e: FontAtlasGlyph* = font_atlas_glyph(&a, &f, g, 12.0 + (float32)sz * 7.0, sz, FONT_ATLAS_COVERAGE);
+      t_ok("packed", e != 0);
+      if (e == 0) { continue; }
+      rects[nr] = *e;
+      nr = nr + 1;
+      t_ok("inside", e->x >= 0 && e->y >= 0 && e->x + e->w <= a.w && e->y + e->h <= a.h);
+      var again: FontAtlasGlyph* = font_atlas_glyph(&a, &f, g, 12.0 + (float32)sz * 7.0, sz, FONT_ATLAS_COVERAGE);
+      t_ok("cached", again == e);
+    }
+  }
+  t_ok("grew", a.h > 64);
+  var overlaps: int32 = 0;
+  for i in 0..nr {
+    for j in i + 1..nr {
+      var p: FontAtlasGlyph = rects[i];
+      var q: FontAtlasGlyph = rects[j];
+      if (p.w == 0 || q.w == 0) { continue; }
+      if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) { overlaps = overlaps + 1; }
+    }
+  }
+  t_eq("no overlaps", (int64)overlaps, 0);
+  // Pixels in the atlas equal a fresh bitmap.
+  var g: int32 = font_glyph_index(&f, 64);
+  var e: FontAtlasGlyph* = font_atlas_glyph(&a, &f, g, 33.0, 0, FONT_ATLAS_COVERAGE);
+  var b: FontBitmap;
+  font_glyph_bitmap(&f, g, 33.0, &b);
+  var same: bool = e->w == b.w && e->h == b.h && e->bx == b.x && e->by == b.y;
+  for y in 0..b.h {
+    for x in 0..b.w {
+      if (a.pixels[(int64)(e->y + y) * (int64)a.w + (int64)(e->x + x)] != b.data[y * b.w + x]) { same = false; }
+    }
+  }
+  t_ok("pixels match", same);
+  font_bitmap_free(&b);
+  // A small atlas that cannot grow fills up and returns null, then clears.
+  var s: FontAtlas;
+  font_atlas_init(&s, 64, 64, 64, 1);
+  var full: bool = false;
+  for cp in 65..91 { if (font_atlas_glyph(&s, &f, font_glyph_index(&f, (uint32)cp), 40.0, 0, FONT_ATLAS_COVERAGE) == 0) { full = true; } }
+  t_ok("fills up", full);
+  font_atlas_clear(&s);
+  t_ok("usable after clear", font_atlas_glyph(&s, &f, font_glyph_index(&f, 65), 40.0, 0, FONT_ATLAS_COVERAGE) != 0);
+  font_atlas_free(&s);
+  // MSDF atlas.
+  var m: FontAtlas;
+  font_atlas_init(&m, 128, 128, 512, 3);
+  t_ok("msdf glyph", font_atlas_glyph(&m, &f, font_glyph_index(&f, 65), 32.0, 0, FONT_ATLAS_MSDF) != 0);
+  t_ok("msdf needs 3 channels", font_atlas_glyph(&a, &f, font_glyph_index(&f, 65), 32.0, 0, FONT_ATLAS_MSDF) == 0);
+  font_atlas_free(&m);
+  font_atlas_free(&a);
+  free(data);
+  return t_done("atlas");
+}

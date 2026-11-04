@@ -29,7 +29,8 @@ export struct FontBitmap {
   h: int32;
   x: int32;
   y: int32;
-  data: uint8*;   // w * h bytes, row by row, 0 = empty, 255 = full
+  ch: int32;      // bytes per pixel: 1 (coverage or SDF) or 3 (MSDF, RGB)
+  data: uint8*;   // w * h * ch bytes, row by row
 }
 
 /// Frees the bitmap's pixels.
@@ -280,7 +281,7 @@ export fn font_path_bitmap(p: FontPath*, sx: float32, sy: float32, shift_x: floa
   if ((int64)w * (int64)h > (int64)1 << 28) { return false; }
   out->data = (uint8*)malloc((int64)w * (int64)h);
   if (out->data == 0) { return false; }
-  out->w = w; out->h = h; out->x = ix0; out->y = iy0;
+  out->w = w; out->h = h; out->x = ix0; out->y = iy0; out->ch = 1;
   return font_raster_path(p, sx, sy, shift_x - (float32)ix0, shift_y - (float32)iy0, out->data, w, h, w);
 }
 

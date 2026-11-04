@@ -12,6 +12,11 @@ fn project() {
   mb_import_root("src");
   mb_bin("fontdump", "tools/fontdump.mettle");
   mb_bin("glyphview", "tools/glyphview.mettle");
+  mb_bin("shapedump", "tools/shapedump.mettle");
+  // `mbuild -p safe test`: every memory access is bounds checked.
+  mb_profile("safe");
+  mb_inherits("release");
+  mb_set("safe", "true");
 }
 
 fn deps() {

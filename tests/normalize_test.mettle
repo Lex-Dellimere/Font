@@ -1,0 +1,404 @@
+// Unicode properties and normalization (NFD, NFC): every line of the official
+// NormalizationTest.txt, spot checks of each exported property function, the
+// "all other code points are unchanged" rule, and a fuzz run.
+import "font/text/normalize";
+import "font/text/unicode_data";
+import "font/core/vec";
+import "tutil";
+import "std/io";
+import "std/mem";
+
+// ---- NormalizationTest.txt ----
+
+const MAX_COL: int64 = 128;
+
+struct Cols {
+  cp: uint32[640];     // 5 columns of up to MAX_COL code points
+  len: int64[5];
+}
+
+fn run_form(nfc: bool, src: uint32*, n: int64, v: FontVec<uint32>*) -> bool {
+  v->len = 0;
+  if (nfc) { return font_ucd_nfc(src, n, v); }
+  return font_ucd_nfd(src, n, v);
+}
+
+fn equals_col(v: FontVec<uint32>*, c: Cols*, col: int64) -> bool {
+  if (v->len != c->len[col]) { return false; }
+  for i: int64 in 0..v->len {
+    if (v->data[i] != c->cp[col * MAX_COL + i]) { return false; }
+  }
+  return true;
+}
+
+// The checks of the file header, as (form, input column, expected column).
+// Columns are numbered from 0: c1 is 0 and c5 is 4.
+fn want_col(k: int64) -> int64 {
+  // k 0..4 are NFC, k 5..9 are NFD.
+  if (k == 0 || k == 1 || k == 2) { return 1; }
+  if (k == 3 || k == 4) { return 3; }
+  if (k == 5 || k == 6 || k == 7) { return 2; }
+  return 4;
+}
+fn in_col(k: int64) -> int64 {
+  var j: int64 = k % 5;
+  return j;
+}
+
+// Checks one line. Returns the number of failed checks.
+fn check_line(c: Cols*, v: FontVec<uint32>*) -> int64 {
+  var bad: int64 = 0;
+  for k: int64 in 0..10 {
+    var col: int64 = in_col(k);
+    var ok: bool = run_form(k < 5, &c->cp[col * MAX_COL], c->len[col], v);
+    if (!ok || !equals_col(v, c, want_col(k))) { bad = bad + 1; }
+  }
+  return bad;
+}
+
+fn hex_value(c: uint8) -> int32 {
+  if (c >= (uint8)48 && c <= (uint8)57) { return (int32)c - 48; }
+  if (c >= (uint8)65 && c <= (uint8)70) { return (int32)c - 55; }
+  if (c >= (uint8)97 && c <= (uint8)102) { return (int32)c - 87; }
+  return -1;
+}
+
+// Parses "c1;c2;c3;c4;c5;" into c. Returns false for a malformed line.
+fn parse_line(p: uint8*, ls: int64, le: int64, c: Cols*) -> bool {
+  var col: int64 = 0;
+  var acc: uint32 = 0;
+  var have: bool = false;
+  for q in 0..5 { c->len[q] = 0; }
+  var j: int64 = ls;
+  while (j < le && col < 5) {
+    var ch: uint8 = p[j];
+    var hv: int32 = hex_value(ch);
+    if (hv >= 0) {
+      acc = (acc << 4) | (uint32)hv;
+      have = true;
+    } else {
+      if (have) {
+        if (c->len[col] >= MAX_COL) { return false; }
+        c->cp[col * MAX_COL + c->len[col]] = acc;
+        c->len[col] = c->len[col] + 1;
+        acc = 0;
+        have = false;
+      }
+      if (ch == (uint8)59) { col = col + 1; }
+      else if (ch != (uint8)32) { return false; }
+    }
+    j = j + 1;
+  }
+  return col == 5;
+}
+
+fn run_official(seen: uint8*) {
+  var n: int64 = 0;
+  var p: uint8* = t_read_file("tests/data/NormalizationTest.txt", &n);
+  t_ok("read NormalizationTest.txt", p != 0);
+  if (p == 0) { return; }
+  var c: Cols;
+  var v: FontVec<uint32>;
+  var total: int64 = 0;
+  var bad: int64 = 0;
+  var part: int64 = 0;
+  var i: int64 = 0;
+  while (i < n) {
+    var le: int64 = i;
+    while (le < n && p[le] != (uint8)10) { le = le + 1; }
+    if (le > i && p[i] == (uint8)64) {
+      // "@Part1 # ..." starts part 1, and so on.
+      part = (int64)p[i + 5] - 48;
+    } else if (le > i && p[i] != (uint8)35) {
+      total = total + 1;
+      var ok: bool = parse_line(p, i, le, &c);
+      var fails: int64 = 0;
+      if (ok) { fails = check_line(&c, &v); } else { fails = 1; }
+      if (part == 1 && ok && c.len[0] == 1) { seen[c.cp[0]] = (uint8)1; }
+      if (fails > 0) {
+        bad = bad + 1;
+        if (bad <= 20) {
+          var keep: uint8 = p[le];
+          if (le < n) { p[le] = (uint8)0; }
+          println("MISMATCH ({fails} checks): ");
+          print_cstr((cstring)(p + i));
+          println("");
+          if (le < n) { p[le] = keep; }
+        }
+      }
+    }
+    i = le + 1;
+  }
+  println("NormalizationTest.txt: {total - bad} of {total} lines pass");
+  t_ok("NormalizationTest has lines", total > 19000);
+  t_eq("NormalizationTest failures", bad, 0);
+  font_vec_free<uint32>(&v);
+  free((rawptr)p);
+}
+
+// Every assigned code point that Part 1 does not list must be unchanged.
+fn run_unlisted(seen: uint8*) {
+  var v: FontVec<uint32>;
+  var bad: int64 = 0;
+  var checked: int64 = 0;
+  var cp: uint32 = 0;
+  while (cp <= 0x10FFFF) {
+    if (seen[cp] == (uint8)0 && font_ucd_gc(cp) != FONT_GC_Cn && font_ucd_gc(cp) != FONT_GC_Cs) {
+      checked = checked + 1;
+      var x: uint32 = cp;
+      run_form(false, &x, 1, &v);
+      if (v.len != 1 || v.data[0] != cp) { bad = bad + 1; }
+      run_form(true, &x, 1, &v);
+      if (v.len != 1 || v.data[0] != cp) { bad = bad + 1; }
+    }
+    cp = cp + 1;
+  }
+  println("unlisted code points checked: {checked}");
+  t_ok("unlisted checked many", checked > 100000);
+  t_eq("unlisted code points unchanged", bad, 0);
+  font_vec_free<uint32>(&v);
+}
+
+// ---- property functions ----
+
+fn gc_is(cp: uint32, want: uint8) -> int64 {
+  if (font_ucd_gc(cp) == want) { return 0; }
+  println("gc of U+{cp} is {(int64)font_ucd_gc(cp)}, want {(int64)want}");
+  return 1;
+}
+
+fn run_properties() {
+  var bad: int64 = 0;
+  bad = bad + gc_is(65, FONT_GC_Lu) + gc_is(97, FONT_GC_Ll) + gc_is(0x1C5, FONT_GC_Lt);
+  bad = bad + gc_is(0x2B0, FONT_GC_Lm) + gc_is(0x5000, FONT_GC_Lo) + gc_is(0x300, FONT_GC_Mn);
+  bad = bad + gc_is(0x903, FONT_GC_Mc) + gc_is(0x20DD, FONT_GC_Me) + gc_is(49, FONT_GC_Nd);
+  bad = bad + gc_is(0x2160, FONT_GC_Nl) + gc_is(0xB2, FONT_GC_No) + gc_is(0x5F, FONT_GC_Pc);
+  bad = bad + gc_is(45, FONT_GC_Pd) + gc_is(40, FONT_GC_Ps) + gc_is(41, FONT_GC_Pe);
+  bad = bad + gc_is(0xAB, FONT_GC_Pi) + gc_is(0xBB, FONT_GC_Pf) + gc_is(33, FONT_GC_Po);
+  bad = bad + gc_is(43, FONT_GC_Sm) + gc_is(36, FONT_GC_Sc) + gc_is(94, FONT_GC_Sk);
+  bad = bad + gc_is(0xA9, FONT_GC_So) + gc_is(32, FONT_GC_Zs) + gc_is(0x2028, FONT_GC_Zl);
+  bad = bad + gc_is(0x2029, FONT_GC_Zp) + gc_is(10, FONT_GC_Cc) + gc_is(0xAD, FONT_GC_Cf);
+  bad = bad + gc_is(0xD800, FONT_GC_Cs) + gc_is(0xE000, FONT_GC_Co) + gc_is(0x378, FONT_GC_Cn);
+  bad = bad + gc_is(0x110000, FONT_GC_Cn) + gc_is(0xFFFFFFFF, FONT_GC_Cn) + gc_is(0xAC00, FONT_GC_Lo);
+  bad = bad + gc_is(0x10FFFD, FONT_GC_Co);
+  t_eq("general category spot checks", bad, 0);
+  t_eq("gc codes are distinct and in range", (int64)FONT_GC_Co, 29);
+
+  t_eq("ccc A", (int64)font_ucd_ccc(65), 0);
+  t_eq("ccc grave", (int64)font_ucd_ccc(0x300), 230);
+  t_eq("ccc dot below", (int64)font_ucd_ccc(0x323), 220);
+  t_eq("ccc ypogegrammeni", (int64)font_ucd_ccc(0x345), 240);
+  t_eq("ccc hebrew sheva", (int64)font_ucd_ccc(0x5B0), 10);
+  t_eq("ccc devanagari virama", (int64)font_ucd_ccc(0x94D), 9);
+  t_eq("ccc kana voiced mark", (int64)font_ucd_ccc(0x3099), 8);
+  t_eq("ccc musical stem", (int64)font_ucd_ccc(0x1D165), 216);
+  t_eq("ccc past range", (int64)font_ucd_ccc(0x110000), 0);
+
+  t_ok("ignorable soft hyphen", font_ucd_default_ignorable(0xAD));
+  t_ok("ignorable grapheme joiner", font_ucd_default_ignorable(0x34F));
+  t_ok("ignorable ZWSP", font_ucd_default_ignorable(0x200B));
+  t_ok("ignorable variation selector", font_ucd_default_ignorable(0xFE0F));
+  t_ok("ignorable tag", font_ucd_default_ignorable(0xE0001));
+  t_ok("A not ignorable", !font_ucd_default_ignorable(65));
+  t_ok("space not ignorable", !font_ucd_default_ignorable(32));
+  t_ok("past range not ignorable", !font_ucd_default_ignorable(0x110000));
+
+  t_ok("extend grave", font_ucd_grapheme_extend(0x300));
+  t_ok("extend ZWJ", font_ucd_grapheme_extend(0x200D));
+  t_ok("extend spacing mark", font_ucd_grapheme_extend(0x903));
+  t_ok("extend emoji modifier", font_ucd_grapheme_extend(0x1F3FB));
+  t_ok("A not extend", !font_ucd_grapheme_extend(65));
+  t_ok("jamo not extend", !font_ucd_grapheme_extend(0x1100));
+  t_ok("past range not extend", !font_ucd_grapheme_extend(0x110000));
+
+  var a: uint32 = 0;
+  var b: uint32 = 0;
+  t_ok("decompose A is none", !font_ucd_decompose(65, &a, &b));
+  t_ok("decompose Aring", font_ucd_decompose(0xC5, &a, &b));
+  t_eq("Aring a", (int64)a, 0x41);
+  t_eq("Aring b", (int64)b, 0x30A);
+  t_ok("decompose angstrom", font_ucd_decompose(0x212B, &a, &b));
+  t_eq("angstrom a", (int64)a, 0xC5);
+  t_eq("angstrom b", (int64)b, 0);
+  t_ok("decompose hangul LV", font_ucd_decompose(0xAC00, &a, &b));
+  t_eq("LV a", (int64)a, 0x1100);
+  t_eq("LV b", (int64)b, 0x1161);
+  t_ok("decompose hangul LVT", font_ucd_decompose(0xAC01, &a, &b));
+  t_eq("LVT a", (int64)a, 0xAC00);
+  t_eq("LVT b", (int64)b, 0x11A8);
+  t_ok("decompose last hangul", font_ucd_decompose(0xD7A3, &a, &b));
+  t_ok("not hangul after", !font_ucd_decompose(0xD7A4, &a, &b));
+  t_ok("compat is not canonical", !font_ucd_decompose(0xFB01, &a, &b));
+
+  t_eq("compose Aring", (int64)font_ucd_compose(0x41, 0x30A), 0xC5);
+  t_eq("compose none", (int64)font_ucd_compose(0x41, 0x41), 0);
+  t_eq("compose excluded devanagari qa", (int64)font_ucd_compose(0x915, 0x93C), 0);
+  t_eq("compose singleton target", (int64)font_ucd_compose(0xC5, 0), 0);
+  t_eq("compose jamo LV", (int64)font_ucd_compose(0x1100, 0x1161), 0xAC00);
+  t_eq("compose jamo LVT", (int64)font_ucd_compose(0xAC00, 0x11A8), 0xAC01);
+  t_eq("compose LVT again", (int64)font_ucd_compose(0xAC01, 0x11A8), 0);
+  t_eq("compose with T base", (int64)font_ucd_compose(0xAC00, 0x11A7), 0);
+  t_eq("compose last LV", (int64)font_ucd_compose(0x1112, 0x1175), 0xD7A4 - 28);
+
+  // Every pair decomposition either composes back or is excluded (0).
+  var cp: uint32 = 0;
+  var pairs: int64 = 0;
+  var excluded: int64 = 0;
+  var wrong: int64 = 0;
+  while (cp <= 0x10FFFF) {
+    if (font_ucd_decompose(cp, &a, &b) && b != 0) {
+      pairs = pairs + 1;
+      var c: uint32 = font_ucd_compose(a, b);
+      if (c == 0) { excluded = excluded + 1; }
+      else if (c != cp) { wrong = wrong + 1; }
+    }
+    cp = cp + 1;
+  }
+  println("pair decompositions {pairs}, excluded from composition {excluded}");
+  t_eq("compose inverts decompose", wrong, 0);
+  t_ok("some exclusions exist", excluded > 50 && excluded < 2000);
+}
+
+// ---- fuzz ----
+
+// Code points that exercise decomposition, ordering and composition.
+const POOL: uint32[44] = [
+  0x41, 0x61, 0x44, 0x300, 0x301, 0x308, 0x323, 0x327, 0x328, 0x31B, 0x345, 0x5B0, 0x5B4, 0x93C,
+  0x94D, 0x3099, 0x309A, 0x1100, 0x1161, 0x11A8, 0xAC00, 0xAC01, 0xD7A3, 0x1E0A, 0x1E0C, 0xC5,
+  0x212B, 0x2126, 0x344, 0x958, 0x915, 0x1D15E, 0x1D157, 0x1D165, 0xFB1D, 0xF73, 0xF71, 0xF72,
+  0x1B06, 0x1B35, 0xD800, 0x110000, 0xFFFFFFFF, 0x20
+];
+
+fn same(a: FontVec<uint32>*, b: FontVec<uint32>*) -> bool {
+  if (a->len != b->len) { return false; }
+  for i: int64 in 0..a->len { if (a->data[i] != b->data[i]) { return false; } }
+  return true;
+}
+
+// True when no two neighbouring marks are out of order, and no code point
+// that still decomposes is left (NFD only).
+fn is_nfd(v: FontVec<uint32>*) -> bool {
+  var a: uint32 = 0;
+  var b: uint32 = 0;
+  for i: int64 in 0..v->len {
+    if (font_ucd_decompose(v->data[i], &a, &b)) { return false; }
+    if (i > 0) {
+      var cc: uint8 = font_ucd_ccc(v->data[i]);
+      var pc: uint8 = font_ucd_ccc(v->data[i - 1]);
+      if (cc != (uint8)0 && pc > cc) { return false; }
+    }
+  }
+  return true;
+}
+
+fn check_text(name: string, p: uint32*, n: int64) {
+  var d: FontVec<uint32>;
+  var c: FontVec<uint32>;
+  var t: FontVec<uint32>;
+  var d2: FontVec<uint32>;
+  var c2: FontVec<uint32>;
+  t_ok("{name} nfd", font_ucd_nfd(p, n, &d));
+  t_ok("{name} nfc", font_ucd_nfc(p, n, &c));
+  t_ok("{name} nfd ordered", is_nfd(&d));
+  // Normalizing again changes nothing.
+  font_ucd_nfd(d.data, d.len, &d2);
+  t_ok("{name} nfd idempotent", same(&d, &d2));
+  font_ucd_nfc(c.data, c.len, &c2);
+  t_ok("{name} nfc idempotent", same(&c, &c2));
+  // NFC of the decomposed text is NFC; NFD of the composed text is NFD.
+  font_vec_free<uint32>(&c2);
+  font_ucd_nfc(d.data, d.len, &c2);
+  t_ok("{name} nfc(nfd)", same(&c, &c2));
+  font_vec_free<uint32>(&d2);
+  font_ucd_nfd(c.data, c.len, &d2);
+  t_ok("{name} nfd(nfc)", same(&d, &d2));
+  // Composing never lengthens the text.
+  t_ok("{name} nfc not longer", c.len <= d.len);
+  font_vec_free<uint32>(&d); font_vec_free<uint32>(&c); font_vec_free<uint32>(&t);
+  font_vec_free<uint32>(&d2); font_vec_free<uint32>(&c2);
+}
+
+fn run_fuzz() {
+  t_seed(4242);
+  var p: uint32* = (uint32*)malloc(4 * 70000);
+  // Short texts from the pool, then from any code point.
+  for round in 0..1500 {
+    var n: int64 = (int64)(t_rand() % 24);
+    for i: int64 in 0..n {
+      if (round < 1000) { p[i] = POOL[(int64)(t_rand() % 44)]; }
+      else { p[i] = (uint32)(t_rand() % 0x110000); }
+    }
+    check_text("pool", p, n);
+  }
+  // Hangul: random jamo and syllables.
+  for round in 0..300 {
+    var n: int64 = (int64)(t_rand() % 12);
+    for i: int64 in 0..n {
+      var r: uint64 = t_rand() % 4;
+      if (r == 0) { p[i] = (uint32)(0x1100 + t_rand() % 19); }
+      else if (r == 1) { p[i] = (uint32)(0x1161 + t_rand() % 21); }
+      else if (r == 2) { p[i] = (uint32)(0x11A8 + t_rand() % 27); }
+      else { p[i] = (uint32)(0xAC00 + t_rand() % 11172); }
+    }
+    check_text("hangul", p, n);
+  }
+  // A very long run of marks with mixed classes must sort quickly.
+  var marks: uint32[9] = [0x300, 0x323, 0x327, 0x334, 0x345, 0x5B0, 0x94D, 0x3099, 0x1D165];
+  var n: int64 = 60000;
+  for i: int64 in 0..n { p[i] = marks[(int64)(t_rand() % 9)]; }
+  var d: FontVec<uint32>;
+  t_ok("long marks nfd", font_ucd_nfd(p, n, &d));
+  t_eq("long marks length", d.len, n);
+  t_ok("long marks ordered", is_nfd(&d));
+  font_vec_free<uint32>(&d);
+  // The sort is stable: marks of one class (U+0300 and U+0301 are both 230)
+  // keep their order.
+  var pool: uint32[3] = [0x300, 0x301, 0x323];
+  for i: int64 in 0..n { p[i] = pool[(int64)(t_rand() % 3)]; }
+  t_ok("stable nfd", font_ucd_nfd(p, n, &d));
+  var k: int64 = 0;
+  var stable: bool = true;
+  for i: int64 in 0..d.len {
+    if (font_ucd_ccc(d.data[i]) != (uint8)230) { continue; }
+    while (k < n && font_ucd_ccc(p[k]) != (uint8)230) { k = k + 1; }
+    if (k >= n || p[k] != d.data[i]) { stable = false; break; }
+    k = k + 1;
+  }
+  t_ok("sort is stable", stable);
+  font_vec_free<uint32>(&d);
+  // A long text of base letters followed by marks.
+  for i: int64 in 0..n { if (i % 3 == 0) { p[i] = 0x41; } else { p[i] = marks[(int64)(t_rand() % 9)]; } }
+  var c: FontVec<uint32>;
+  t_ok("long mixed nfc", font_ucd_nfc(p, n, &c));
+  t_ok("long mixed nonempty", c.len > 0 && c.len <= n);
+  font_vec_free<uint32>(&c);
+  free((rawptr)p);
+}
+
+// Appends to the vector instead of replacing its content.
+fn run_append() {
+  var v: FontVec<uint32>;
+  var x: uint32[2] = [0xC5, 0x41];
+  font_ucd_nfd(&x[0], 2, &v);
+  t_eq("nfd length", v.len, 3);
+  font_ucd_nfc(&x[0], 2, &v);
+  t_eq("appended length", v.len, 3 + 2);
+  t_eq("appended first", (int64)v.data[3], 0xC5);
+  t_eq("appended second", (int64)v.data[4], 0x41);
+  v.len = 0;
+  t_ok("empty input", font_ucd_nfc(&x[0], 0, &v));
+  t_eq("empty output", v.len, 0);
+  font_vec_free<uint32>(&v);
+}
+
+fn main() -> int32 {
+  var seen: uint8* = (uint8*)malloc(0x110000);
+  for i: int64 in 0..0x110000 { seen[i] = (uint8)0; }
+  run_properties();
+  run_append();
+  run_official(seen);
+  run_unlisted(seen);
+  run_fuzz();
+  free((rawptr)seen);
+  return t_done("normalize");
+}

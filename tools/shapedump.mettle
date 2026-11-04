@@ -1,0 +1,37 @@
+// shapedump: shapes text and prints glyphs like `hb-shape --no-glyph-names`.
+//   shapedump FILE TEXT [FEATURE...]   (feature: liga, -liga, +smcp)
+import "std/io";
+import "std/mem";
+import "std/conv";
+import "font/font";
+
+fn main(argc: int32, argv: cstring*) -> int32 {
+  if (argc < 3) { println("usage: shapedump FILE TEXT [FEATURE...]"); return 2; }
+  var fp: cstring = fopen(argv[1], "rb");
+  if (fp == 0) { return 1; }
+  var data: uint8* = (uint8*)malloc(64 << 20);
+  var n: int64 = fread((cstring)data, 1, 64 << 20, fp);
+  fclose(fp);
+  var f: FontFace;
+  if (font_init(&f, data, n, 0) != FONT_OK) { println("bad font"); return 1; }
+  var o: FontShapeOpts;
+  for a in 3..argc {
+    var s: string = str_from_cstr(argv[a]);
+    if (s.length > 0 && s[0] == '-') { font_shape_feature(&o, str_slice(s, 1, (int64)s.length - 1), false); }
+    else if (s.length > 0 && s[0] == '+') { font_shape_feature(&o, str_slice(s, 1, (int64)s.length - 1), true); }
+    else { font_shape_feature(&o, s, true); }
+  }
+  var t: string = str_from_cstr(argv[2]);
+  var b: FontBuffer;
+  font_shape(&f, t.chars, (int64)t.length, &o, &b);
+  var out: string = "[";
+  for i: int64 in 0..b.g.len {
+    var x: FontGlyph = b.g.data[i];
+    if (i > 0) { out = out + "|"; }
+    out = out + "{x.id}={x.cluster}";
+    if (x.x_off != 0 || x.y_off != 0) { out = out + "@{x.x_off},{x.y_off}"; }
+    out = out + "+{x.x_adv}";
+  }
+  println(out + "]");
+  return 0;
+}

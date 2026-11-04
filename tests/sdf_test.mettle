@@ -1,0 +1,113 @@
+// SDF and MSDF checks: the 128 contour must match the coverage raster, and
+// an MSDF made at 48 px and scaled up 4x must still match a raster made at
+// 4x (sharp corners survive).
+import "font/font";
+import "tutil";
+import "std/io";
+import "std/mem";
+import "std/math";
+
+fn median3(a: float32, b: float32, c: float32) -> float32 {
+  return f32_max(f32_min(a, b), f32_min(f32_max(a, b), c));
+}
+
+// Bilinear sample of channel c of bitmap b at pixel-space point (x, y).
+fn sample(b: FontBitmap*, c: int32, x: float32, y: float32) -> float32 {
+  var fx: float32 = x - 0.5;
+  var fy: float32 = y - 0.5;
+  var x0: int32 = (int32)floor((float64)fx);
+  var y0: int32 = (int32)floor((float64)fy);
+  var tx: float32 = fx - (float32)x0;
+  var ty: float32 = fy - (float32)y0;
+  var v: float32[4];
+  for k in 0..4 {
+    var xx: int32 = x0 + (k & 1);
+    var yy: int32 = y0 + (k >> 1);
+    if (xx < 0) { xx = 0; }
+    if (yy < 0) { yy = 0; }
+    if (xx >= b->w) { xx = b->w - 1; }
+    if (yy >= b->h) { yy = b->h - 1; }
+    v[k] = (float32)b->data[((int64)yy * (int64)b->w + (int64)xx) * (int64)b->ch + (int64)c];
+  }
+  return (v[0] * (1.0 - tx) + v[1] * tx) * (1.0 - ty) + (v[2] * (1.0 - tx) + v[3] * tx) * ty;
+}
+
+// Fraction of pixels where the field's inside/outside disagrees with a
+// coverage raster made at `up` times the size.
+fn mismatch(f: FontFace*, g: int32, px: float32, up: int32, multi: bool) -> float64 {
+  var d: FontBitmap;
+  var ok: bool = false;
+  if (multi) { ok = font_glyph_msdf(f, g, px, 4.0, &d); } else { ok = font_glyph_sdf(f, g, px, 4.0, &d); }
+  if (!ok) { return 0.0; }
+  var r: FontBitmap;
+  var s: float32 = px * (float32)up / (float32)f->upem;
+  font_glyph_bitmap_scaled(f, g, s, s, 0.0, 0.0, &r);
+  var bad: int64 = 0;
+  var total: int64 = 0;
+  for y in 0..r.h {
+    for x in 0..r.w {
+      var cov: int32 = (int32)r.data[y * r.w + x];
+      if (cov > 16 && cov < 240) { continue; }   // too close to the edge to judge
+      // Pixel centre in the field's pixel space.
+      var fx: float32 = ((float32)(x + r.x) + 0.5) / (float32)up - (float32)d.x;
+      var fy: float32 = ((float32)(y + r.y) + 0.5) / (float32)up - (float32)d.y;
+      var v: float32 = 0.0;
+      if (multi) { v = median3(sample(&d, 0, fx, fy), sample(&d, 1, fx, fy), sample(&d, 2, fx, fy)); }
+      else { v = sample(&d, 0, fx, fy); }
+      total = total + 1;
+      if ((v >= 127.5) != (cov >= 128)) { bad = bad + 1; }
+    }
+  }
+  font_bitmap_free(&d);
+  font_bitmap_free(&r);
+  if (total == 0) { return 0.0; }
+  return (float64)bad / (float64)total;
+}
+
+fn main() -> int32 {
+  // A 10 x 10 square: the centre is 5 px inside, the corner pixel outside.
+  var p: FontPath;
+  font_path_move(&p, 0.0, 0.0);
+  font_path_line(&p, 10.0, 0.0);
+  font_path_line(&p, 10.0, 10.0);
+  font_path_line(&p, 0.0, 10.0);
+  font_path_close(&p);
+  var b: FontBitmap;
+  t_ok("sdf square", font_path_sdf(&p, 1.0, 1.0, 0.0, 0.0, 4.0, &b));
+  t_eq("sdf size", (int64)b.w, 18);
+  t_eq("sdf centre", (int64)b.data[9 * 18 + 9], 255);
+  t_eq("sdf outside", (int64)b.data[0], 0);
+  // Pixel just inside the left edge: 0.5 px in.
+  var v: int64 = (int64)b.data[9 * 18 + 4];
+  t_ok("sdf edge value", v >= 140 && v <= 148);
+  font_bitmap_free(&b);
+  t_ok("msdf square", font_path_msdf(&p, 1.0, 1.0, 0.0, 0.0, 4.0, &b));
+  t_eq("msdf channels", (int64)b.ch, 3);
+  var c: int64 = (int64)(9 * 18 + 9) * 3;
+  t_ok("msdf centre inside", b.data[c] > (uint8)128 && b.data[c + 1] > (uint8)128 && b.data[c + 2] > (uint8)128);
+  font_bitmap_free(&b);
+  font_path_free(&p);
+
+  var fonts: string[2] = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf"];
+  for fi in 0..2 {
+    var n: int64 = 0;
+    var data: uint8* = t_read_file(fonts[fi], &n);
+    if (data == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    var f: FontFace;
+    font_init(&f, data, n, 0);
+    var text: string = "AMWkx&8@g";
+    var worst_sdf: float64 = 0.0;
+    var worst_msdf: float64 = 0.0;
+    for i in 0..text.length {
+      var g: int32 = font_glyph_index(&f, (uint32)text[i]);
+      worst_sdf = fmax(worst_sdf, mismatch(&f, g, 32.0, 1, false));
+      var mm: float64 = mismatch(&f, g, 48.0, 4, true);
+      worst_msdf = fmax(worst_msdf, mm);
+    }
+    println("{fonts[fi]}: sdf mismatch {worst_sdf}, msdf 4x mismatch {worst_msdf}");
+    t_ok("sdf matches raster", worst_sdf < 0.002);
+    t_ok("msdf 4x matches raster", worst_msdf < 0.01);
+    free(data);
+  }
+  return t_done("sdf");
+}
