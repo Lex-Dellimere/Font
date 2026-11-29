@@ -1,10 +1,4 @@
-// Unicode normalization forms NFD and NFC, following Unicode Standard
-// Annex #15: full canonical decomposition, canonical ordering by combining
-// class, and canonical composition.
-//
-// Input is a sequence of code points. Values that are not Unicode scalar
-// values (surrogates, past U+10FFFF) have no properties, so they pass through
-// unchanged.
+// NFD and NFC per UAX #15; values that are not Unicode scalar values pass through unchanged.
 
 import "font/core/vec";
 import "unicode_data";
@@ -26,8 +20,6 @@ fn push_decomposed(cp: uint32, out: FontVec<uint32>*) -> bool {
     var c: uint32 = stack[sp];
     var a: uint32 = 0;
     var b: uint32 = 0;
-    // The longest canonical decomposition is far shorter than the stack, but
-    // stop splitting if it ever filled up.
     if (sp < 44 && font_ucd_decompose(c, &a, &b)) {
       if (b != 0) { stack[sp] = b; sp = sp + 1; }
       stack[sp] = a;
@@ -39,7 +31,6 @@ fn push_decomposed(cp: uint32, out: FontVec<uint32>*) -> bool {
   return true;
 }
 
-// Stable sort of v[lo..hi] by combining class, for a run of non-starters.
 fn sort_run(v: uint32*, lo: int64, hi: int64) {
   var len: int64 = hi - lo;
   if (len <= SMALL_RUN) {
@@ -55,7 +46,6 @@ fn sort_run(v: uint32*, lo: int64, hi: int64) {
     }
     return;
   }
-  // Counting sort on the class (1..255), stable.
   var tmp: uint32* = (uint32*)malloc(len * 4);
   var count: int64[257];
   if (tmp == 0) {
@@ -83,8 +73,6 @@ fn sort_run(v: uint32*, lo: int64, hi: int64) {
   free((rawptr)tmp);
 }
 
-// Canonical ordering of v[from..to]: every run of non-starters is sorted by
-// combining class.
 fn order_marks(v: uint32*, from: int64, to: int64) {
   var i: int64 = from;
   while (i < to) {

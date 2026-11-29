@@ -1,8 +1,4 @@
-// UTF-8 decoding (RFC 3629, Unicode chapter 3.9).
-//
-// Bad bytes never stop decoding. Each maximal ill-formed subsequence turns
-// into one U+FFFD, which is the "substitution of maximal subparts" practice
-// in Unicode chapter 3.9 (also used by the WHATWG Encoding standard).
+// UTF-8 decoding (RFC 3629). Each maximal ill-formed subsequence becomes one U+FFFD (Unicode 3.9).
 
 export const FONT_REPLACEMENT: uint32 = 0xFFFD;
 
@@ -43,7 +39,6 @@ export fn font_utf8_decode(s: uint8*, n: int64, i: int64, used: int64*) -> uint3
   return cp;
 }
 
-/// True when s[0..n] is well-formed UTF-8.
 export fn font_utf8_valid(s: uint8*, n: int64) -> bool {
   var i: int64 = 0;
   var used: int64 = 0;

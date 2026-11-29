@@ -29,7 +29,6 @@ export fn font_vec_push<T>(v: FontVec<T>*, x: T) -> bool {
   return true;
 }
 
-/// Frees the memory and leaves the array empty.
 export fn font_vec_free<T>(v: FontVec<T>*) {
   if (v->data != 0) { free((rawptr)v->data); }
   v->data = (T*)0;

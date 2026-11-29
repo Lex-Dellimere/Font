@@ -1,12 +1,4 @@
-// Text layout: shaped glyphs placed into lines.
-//
-// The text is cut into paragraphs at hard breaks (UAX #14 mandatory
-// breaks), each paragraph is shaped, and lines are filled greedily, ending
-// at the last allowed break that fits (UAX #14). Spaces at the end of a
-// line hang past the edge and do not count towards its width. A word
-// longer than the line is cut between clusters. Lines are aligned left,
-// centre or right. Bidirectional reordering is not done: a right-to-left
-// paragraph is laid out as one shaped run.
+// Text layout: greedy line filling at UAX #14 breaks; trailing spaces hang; no bidirectional reordering.
 
 import "std/mem";
 import "std/math";
@@ -60,7 +52,6 @@ export struct FontLayoutOpts {
   shape: FontShapeOpts;   // script, language, direction, features
 }
 
-/// Frees a layout's memory.
 export fn font_layout_free(l: FontLayout*) {
   font_vec_free<FontPlacedGlyph>(&l->glyphs);
   font_vec_free<FontLine>(&l->lines);
@@ -74,7 +65,6 @@ fn is_space_cp(cp: uint32) -> bool {
 
 fn is_newline_byte(c: uint8) -> bool { return c == (uint8)10 || c == (uint8)13; }
 
-// Appends one line of glyphs buf[a..b) to the layout.
 fn emit_line(l: FontLayout*, buf: FontBuffer*, a: int64, b: int64, s: float32, start: int64, end: int64, y: float32, lh: float32, asc: float32) {
   var line: FontLine;
   line.first = l->glyphs.len;
@@ -133,7 +123,6 @@ export fn font_layout(f: FontFace*, text: uint8*, len: int64, opts: FontLayoutOp
   var ps: int64 = 0;
   var ok: bool = true;
   while (ps <= len) {
-    // Paragraph: up to the next hard break.
     var pe: int64 = ps;
     var next: int64 = len + 1;
     var k: int64 = ps + 1;
@@ -142,13 +131,11 @@ export fn font_layout(f: FontFace*, text: uint8*, len: int64, opts: FontLayoutOp
       k = k + 1;
     }
     if (next > len) { pe = len; } else { pe = next; }
-    // Leave the newline characters out of the shaped text.
     var te: int64 = pe;
     while (te > ps && is_newline_byte(text[te - 1])) { te = te - 1; }
     if (te > ps && text[te - 1] == (uint8)0x85 && te - 2 >= ps && text[te - 2] == (uint8)0xC2) { te = te - 2; }
     if (!font_shape(f, text + ps, te - ps, &opts->shape, &buf)) { ok = false; break; }
     for q: int64 in 0..buf.g.len { buf.g.data[q].cluster = buf.g.data[q].cluster + (int32)ps; }
-    // Fill lines greedily.
     var a: int64 = 0;
     var n: int64 = buf.g.len;
     if (n == 0) {
@@ -171,7 +158,6 @@ export fn font_layout(f: FontFace*, text: uint8*, len: int64, opts: FontLayoutOp
           if (pen > opts->max_width && !is_space_cp(g->cp) && k2 > a) {
             if (last_ok > a) { b = last_ok; }
             else {
-              // No break point: cut before this cluster.
               b = k2;
               while (b > a + 1 && buf.g.data[b - 1].cluster == buf.g.data[b].cluster) { b = b - 1; }
             }
@@ -194,7 +180,6 @@ export fn font_layout(f: FontFace*, text: uint8*, len: int64, opts: FontLayoutOp
   }
   free(brk);
   font_buffer_free(&buf);
-  // Alignment.
   var box: float32 = opts->max_width;
   if (box <= 0.0) { box = out->width; }
   for i: int64 in 0..out->lines.len {
@@ -233,7 +218,6 @@ export fn font_layout_hit(l: FontLayout*, x: float32, y: float32) -> int64 {
   var line: FontLine* = &l->lines.data[li];
   for g: int64 in line->first..line->first + line->count {
     var pg: FontPlacedGlyph* = &l->glyphs.data[g];
-    // Pen position of this glyph without its offset.
     var pen: float32 = line->x;
     for k: int64 in line->first..g { pen = pen + l->glyphs.data[k].adv; }
     if (x < pen + pg->adv * 0.5) { return (int64)pg->cluster; }

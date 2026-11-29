@@ -1,7 +1,4 @@
-// The legacy 'kern' table: Microsoft version 0 and Apple version 1 headers,
-// sub-table formats 0 (sorted pairs) and 2 (class array). Used when a font
-// has no GPOS kerning.
-// Spec: OpenType "kern - Kerning" and Apple TrueType Reference "kern".
+// The legacy 'kern' table: Microsoft v0 and Apple v1 headers, formats 0 and 2; used when GPOS has no kerning.
 
 import "font/sfnt/face";
 

@@ -1,6 +1,4 @@
-// Opening fonts: single fonts (TrueType or CFF) and collections (TTC/OTC).
-// Spec: OpenType "Font file" (table directory and TTC header), head, hhea,
-// maxp, OS/2 and post.
+// Opening fonts: single fonts and collections (TTC/OTC).
 
 import "face";
 import "cmap";
@@ -77,7 +75,6 @@ export fn font_init(f: FontFace*, data: uint8*, len: int64, index: int32) -> int
   f->post = font_find_table(f, FONT_TAG_POST, &post_len);
   if (f->hmtx == 0) { return FONT_E_MISSING; }
 
-  // head
   f->upem = (int32)font_u16(f, f->head + 18);
   if (f->upem < 16 || f->upem > 16384) { return FONT_E_MISSING; }
   f->x_min = font_i16(f, f->head + 36);
@@ -86,7 +83,6 @@ export fn font_init(f: FontFace*, data: uint8*, len: int64, index: int32) -> int
   f->y_max = font_i16(f, f->head + 42);
   f->loc_format = font_i16(f, f->head + 50);
 
-  // maxp, hhea, hmtx
   f->num_glyphs = (int32)font_u16(f, f->maxp + 4);
   if (f->num_glyphs == 0) { return FONT_E_MISSING; }
   f->ascent = font_i16(f, f->hhea + 4);
@@ -129,7 +125,6 @@ export fn font_init(f: FontFace*, data: uint8*, len: int64, index: int32) -> int
     }
   }
 
-  // post
   f->underline_pos = -f->upem / 10;
   f->underline_thick = f->upem / 20;
   if (f->post != 0 && post_len >= 32) {
@@ -139,7 +134,6 @@ export fn font_init(f: FontFace*, data: uint8*, len: int64, index: int32) -> int
     f->mono = font_u32(f, f->post + 12) != 0;
   }
 
-  // Outlines
   if (f->glyf != 0 && f->loca != 0) {
     f->outline = FONT_OUTLINE_GLYF;
   } else if (f->cff_off != 0) {

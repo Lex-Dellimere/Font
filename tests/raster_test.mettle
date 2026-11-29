@@ -1,5 +1,4 @@
-// Rasteriser checks: exact areas of simple shapes, and agreement with a
-// 16x16 supersampled non-zero winding reference on real glyphs.
+// Rasteriser: exact areas of simple shapes, and a supersampled non-zero reference on real glyphs.
 import "font/font";
 import "tutil";
 import "std/io";
@@ -12,7 +11,6 @@ fn sum(b: FontBitmap*) -> int64 {
   return s;
 }
 
-// Flattens the path finely into polygons (pixel space, y down).
 fn flatten(p: FontPath*, s: float32, tx: float32, ty: float32, xs: float32*, ys: float32*, starts: int64*, nc: int64*) -> int64 {
   var n: int64 = 0;
   var k: int64 = 0;
@@ -50,9 +48,7 @@ fn flatten(p: FontPath*, s: float32, tx: float32, ty: float32, xs: float32*, ys:
   return n;
 }
 
-// Reference coverage: 64 sub-scanlines per pixel row. On each one the
-// non-zero spans are found exactly from the edge crossings, so the only
-// error is the vertical sampling (under 1/128 of a pixel).
+// Reference coverage: 64 sub-scanlines per row with exact span crossings; error is under 1/128 pixel.
 fn ref_cover(xs: float32*, ys: float32*, starts: int64*, nc: int64, total: int64, w: int32, h: int32) -> float64* {
   var cov: float64* = (float64*)malloc((int64)w * (int64)h * 8);
   for i: int64 in 0..(int64)w * (int64)h { cov[i] = 0.0; }
@@ -78,7 +74,6 @@ fn ref_cover(xs: float32*, ys: float32*, starts: int64*, nc: int64, total: int64
           }
         }
       }
-      // Insertion sort by x.
       for i: int64 in 1..n {
         var k: int64 = i;
         while (k > 0 && cx[k - 1] > cx[k]) {
@@ -92,7 +87,6 @@ fn ref_cover(xs: float32*, ys: float32*, starts: int64*, nc: int64, total: int64
         var was: int32 = wn;
         wn = wn + cd[i];
         if (was != 0 && i > 0) {
-          // Span [cx[i-1], cx[i]] is inside: spread it over pixels.
           var x0: float64 = cx[i - 1];
           var x1: float64 = cx[i];
           var px: int64 = (int64)floor(x0);
@@ -111,7 +105,6 @@ fn ref_cover(xs: float32*, ys: float32*, starts: int64*, nc: int64, total: int64
   return cov;
 }
 
-// Mean absolute difference (0..255) between our bitmap and the reference.
 fn compare_glyph(f: FontFace*, g: int32, px: float32) -> float64 {
   var p: FontPath;
   font_glyph_path(f, g, &p);
@@ -143,7 +136,6 @@ fn compare_path(p: FontPath*, s: float32) -> float64 {
 }
 
 fn main() -> int32 {
-  // A 10 x 10 square at (0.5, 0.5) offset: exact area 100 pixels.
   var p: FontPath;
   font_path_move(&p, 0.0, 0.0);
   font_path_line(&p, 10.0, 0.0);
@@ -157,7 +149,6 @@ fn main() -> int32 {
 
   t_eq("corner pixel", (int64)b.data[0], 64);
   font_bitmap_free(&b);
-  // Triangle with area 50.
   font_path_clear(&p);
   font_path_move(&p, 0.0, 0.0);
   font_path_line(&p, 10.0, 0.0);
@@ -167,7 +158,6 @@ fn main() -> int32 {
   var area: int64 = sum(&b);
   t_ok("triangle area", area > 50 * 255 - 40 && area < 50 * 255 + 40);
   font_bitmap_free(&b);
-  // Opposite winding cuts a hole.
   font_path_move(&p, 2.0, 2.0);
   font_path_line(&p, 2.0, 4.0);
   font_path_line(&p, 4.0, 4.0);
@@ -190,7 +180,6 @@ fn main() -> int32 {
   font_path_close(&p);
   t_ok("quad", compare_path(&p, 1.0) < 0.5);
   font_path_free(&p);
-  // Real glyphs against the supersampled reference.
   var fonts: string[2] = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/linux-libertine/LinLibertine_R.otf"];
   for fi in 0..2 {
     var n: int64 = 0;

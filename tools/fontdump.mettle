@@ -1,7 +1,4 @@
-// fontdump: prints a font's metrics, cmap and outlines as text, so they can
-// be compared with fontTools (see tools/compare_fonttools.py).
-//
-//   fontdump FILE [INDEX]
+// fontdump FILE [INDEX]: prints metrics, cmap and outlines as text for comparison with fontTools.
 
 import "std/io";
 import "std/mem";
@@ -26,7 +23,6 @@ fn read_file(path: cstring, n: int64*) -> uint8* {
   return p;
 }
 
-// Prints v rounded to 2 decimals without a trailing ".00".
 fn num(v: float32) -> string {
   var r: int64 = 0;
   if (v >= 0.0) { r = (int64)(v * 100.0 + 0.5); } else { r = -(int64)(-v * 100.0 + 0.5); }

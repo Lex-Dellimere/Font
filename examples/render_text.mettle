@@ -1,9 +1,4 @@
-// render_text: lays out a paragraph and writes it as a greyscale PGM image.
-//
-//   render_text FONT "some text" [SIZE] [WIDTH]  > out.pgm
-//
-// Shows the whole pipeline: open the font, lay the text out (shaping and
-// line breaking), rasterise each glyph and blend it into an image.
+// render_text FONT "text" [SIZE] [WIDTH] > out.pgm: lays out a paragraph and writes a greyscale PGM image.
 
 import "std/io";
 import "std/mem";
@@ -44,7 +39,6 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   var s: float32 = o.size / (float32)f.upem;
   for i: int64 in 0..l.glyphs.len {
     var g: FontPlacedGlyph = l.glyphs.data[i];
-    // Keep the fractional pen position for sharper spacing.
     var px: float32 = g.x + 10.0;
     var py: float32 = g.y + 10.0;
     var ix: int32 = (int32)px;

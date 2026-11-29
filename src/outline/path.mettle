@@ -1,8 +1,5 @@
-// FontPath: a glyph outline as drawing commands, in font units, y up.
-//
-// Each contour starts with FONT_MOVE and ends with FONT_CLOSE. Points are
-// stored as x, y pairs: MOVE and LINE use 1 point, QUAD 2 (control, end),
-// CUBIC 3 (control 1, control 2, end), CLOSE none.
+// FontPath: a glyph outline as commands in font units, y up; each contour runs from FONT_MOVE to FONT_CLOSE.
+// Points per command: MOVE and LINE 1, QUAD 2 (control, end), CUBIC 3 (control 1, control 2, end), CLOSE 0.
 
 import "std/mem";
 import "font/core/vec";
@@ -26,14 +23,12 @@ fn put(p: FontPath*, x: float32, y: float32) {
   font_vec_push<float32>(&p->pts, y);
 }
 
-/// Empties the path but keeps its memory.
 export fn font_path_clear(p: FontPath*) {
   p->cmds.len = 0;
   p->pts.len = 0;
   p->open = false;
 }
 
-/// Frees the path's memory.
 export fn font_path_free(p: FontPath*) {
   font_vec_free<uint8>(&p->cmds);
   font_vec_free<float32>(&p->pts);
@@ -56,7 +51,6 @@ export fn font_path_close(p: FontPath*) {
   p->cy = p->sy;
 }
 
-/// Starts a new contour at (x, y), closing the previous one.
 export fn font_path_move(p: FontPath*, x: float32, y: float32) {
   font_path_close(p);
   font_vec_push<uint8>(&p->cmds, FONT_MOVE);
@@ -65,7 +59,6 @@ export fn font_path_move(p: FontPath*, x: float32, y: float32) {
   p->sx = x; p->sy = y; p->cx = x; p->cy = y;
 }
 
-/// Straight line to (x, y).
 export fn font_path_line(p: FontPath*, x: float32, y: float32) {
   if (!p->open) { font_path_move(p, p->cx, p->cy); }
   font_vec_push<uint8>(&p->cmds, FONT_LINE);
@@ -73,7 +66,6 @@ export fn font_path_line(p: FontPath*, x: float32, y: float32) {
   p->cx = x; p->cy = y;
 }
 
-/// Quadratic curve with control (cx, cy) to (x, y).
 export fn font_path_quad(p: FontPath*, cx: float32, cy: float32, x: float32, y: float32) {
   if (!p->open) { font_path_move(p, p->cx, p->cy); }
   font_vec_push<uint8>(&p->cmds, FONT_QUAD);
@@ -82,7 +74,6 @@ export fn font_path_quad(p: FontPath*, cx: float32, cy: float32, x: float32, y: 
   p->cx = x; p->cy = y;
 }
 
-/// Cubic curve with controls (c1x, c1y), (c2x, c2y) to (x, y).
 export fn font_path_cubic(p: FontPath*, c1x: float32, c1y: float32, c2x: float32, c2y: float32, x: float32, y: float32) {
   if (!p->open) { font_path_move(p, p->cx, p->cy); }
   font_vec_push<uint8>(&p->cmds, FONT_CUBIC);
@@ -92,7 +83,6 @@ export fn font_path_cubic(p: FontPath*, c1x: float32, c1y: float32, c2x: float32
   p->cx = x; p->cy = y;
 }
 
-/// Number of points a command uses.
 export fn font_path_cmd_points(c: uint8) -> int64 {
   if (c == FONT_MOVE || c == FONT_LINE) { return 1; }
   if (c == FONT_QUAD) { return 2; }

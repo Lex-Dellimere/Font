@@ -1,20 +1,10 @@
-# API guide
+# API
 
-Everything is reached with one import:
-
-```mettle
-import "font/font";
-```
-
-All names start with `font_`, `Font` or `FONT_`. Sizes are in pixels per
-em (`px`); font-unit values are turned into pixels with
-`font_scale_em(face, px)`. Fonts are read in place: the bytes you pass to
-`font_init` must stay alive while the face is used. Nothing here crashes
-on damaged fonts; bad data gives empty glyphs or `false`.
+`import "font/font";` brings in every name (`font_`, `Font`, `FONT_`). Sizes are in pixels per em (`px`); `font_scale_em(face, px)` converts font units to pixels. The bytes passed to `font_init` must outlive the face. Damaged fonts give empty glyphs or `false`.
 
 ## Opening a font
 
-| Function | What it does |
+| Function | |
 |---|---|
 | `font_count(data, len) -> int32` | Faces in the file: 1, the collection size, or 0 when not a font. |
 | `font_init(&face, data, len, index) -> int32` | Opens a face. `FONT_OK`, or `FONT_E_FORMAT`, `FONT_E_MISSING`, `FONT_E_INDEX`. |
@@ -28,7 +18,7 @@ on damaged fonts; bad data gives empty glyphs or `false`.
 
 ## Characters, metrics and kerning
 
-| Function | What it does |
+| Function | |
 |---|---|
 | `font_glyph_index(&face, cp)` | Glyph for a code point (0 when missing). |
 | `font_glyph_index_vs(&face, cp, vs)` | Same, for a variation sequence (cmap format 14). |
@@ -48,7 +38,7 @@ your own paths with `font_path_move`, `_line`, `_quad`, `_cubic`,
 
 ## Rasterising
 
-| Function | What it does |
+| Function | |
 |---|---|
 | `font_glyph_bitmap(&face, g, px, &bmp)` | Anti-aliased coverage bitmap. |
 | `font_glyph_bitmap_scaled(&face, g, sx, sy, shift_x, shift_y, &bmp)` | Separate scales and a sub-pixel shift. |
@@ -71,9 +61,7 @@ var e: FontAtlasGlyph* = font_atlas_glyph(&atlas, &face, g, 18.0, 0, FONT_ATLAS_
 // upload atlas.pixels where atlas.dirty_* says, then font_atlas_clean(&atlas)
 ```
 
-The atlas doubles in height up to its maximum; after that it returns null
-and you can `font_atlas_clear`. For SDF use `FONT_ATLAS_SDF`; for MSDF
-make the atlas with 3 channels and use `FONT_ATLAS_MSDF`.
+The atlas doubles in height up to its maximum, then returns null until `font_atlas_clear`. Use `FONT_ATLAS_SDF` for SDF, or 3 channels and `FONT_ATLAS_MSDF` for MSDF.
 
 ## Shaping
 
@@ -109,7 +97,7 @@ font_layout_free(&l);
 
 ## Unicode helpers
 
-| Function | What it does |
+| Function | |
 |---|---|
 | `font_utf8_decode`, `font_utf8_encode`, `font_utf8_valid`, `font_utf8_count` | UTF-8 (bad bytes become U+FFFD). |
 | `font_line_breaks(s, n, out)` | UAX #14 break status before each byte. |

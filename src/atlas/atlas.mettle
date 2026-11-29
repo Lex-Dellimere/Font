@@ -1,11 +1,4 @@
-// FontAtlas: packs rasterised glyphs into one texture for GPU text.
-//
-// Packing is the skyline bottom-left method of stb_rect_pack (also used by
-// fontstash): the atlas keeps the height of its top edge as a list of
-// segments, and each glyph goes where it ends lowest. Glyphs are cached by
-// (face, glyph, size, sub-pixel step, kind). When the atlas is full it
-// doubles in height up to max_h; past that font_atlas_glyph returns null
-// and the caller can font_atlas_clear() and start over.
+// FontAtlas: packs rasterised glyphs into one texture with the skyline method of stb_rect_pack.
 
 import "std/mem";
 import "std/math";
@@ -51,9 +44,8 @@ fn reset_nodes(a: FontAtlas*) {
   font_vec_push<Node>(&a->nodes, n);
 }
 
-/// Sets up an empty atlas w x h pixels that may grow to max_h rows.
-/// `ch` is 1 for coverage and SDF atlases, 3 for MSDF. Returns false when
-/// out of memory.
+/// Sets up an empty w x h atlas that may grow to max_h rows. `ch` is 1 for coverage and SDF, 3 for MSDF.
+/// Returns false when out of memory.
 export fn font_atlas_init(a: FontAtlas*, w: int32, h: int32, max_h: int32, ch: int32) -> bool {
   var zero: FontAtlas;
   *a = zero;
@@ -73,7 +65,6 @@ export fn font_atlas_init(a: FontAtlas*, w: int32, h: int32, max_h: int32, ch: i
   return true;
 }
 
-/// Frees the atlas.
 export fn font_atlas_free(a: FontAtlas*) {
   if (a->pixels != 0) { free(a->pixels); }
   a->pixels = (uint8*)0;
@@ -90,7 +81,6 @@ export fn font_atlas_clear(a: FontAtlas*) {
   a->dirty_x0 = 0; a->dirty_y0 = 0; a->dirty_x1 = a->w; a->dirty_y1 = a->h;
 }
 
-/// Marks the dirty area as uploaded.
 export fn font_atlas_clean(a: FontAtlas*) {
   a->dirty_x0 = a->w; a->dirty_y0 = a->h; a->dirty_x1 = 0; a->dirty_y1 = 0;
   a->resized = false;
@@ -126,7 +116,6 @@ fn pack(a: FontAtlas*, w: int32, h: int32, ox: int32*, oy: int32*) -> bool {
   }
   if (best < 0) { return false; }
   var x: int32 = a->nodes.data[best].x;
-  // Insert the new top edge and trim the nodes it covers.
   var n: Node;
   n.x = x; n.y = by + h; n.w = w;
   if (!font_vec_push<Node>(&a->nodes, n)) { return false; }
@@ -145,7 +134,6 @@ fn pack(a: FontAtlas*, w: int32, h: int32, ox: int32*, oy: int32*) -> bool {
     for k: int64 in i..a->nodes.len - 1 { a->nodes.data[k] = a->nodes.data[k + 1]; }
     a->nodes.len = a->nodes.len - 1;
   }
-  // Merge neighbours of the same height.
   i = 0;
   while (i + 1 < a->nodes.len) {
     if (a->nodes.data[i].y == a->nodes.data[i + 1].y) {
@@ -223,13 +211,9 @@ fn rehash(a: FontAtlas*) -> bool {
   return true;
 }
 
-/// Returns glyph g of face f at `px` pixels per em in the atlas, drawing
-/// and packing it on first use. `sub` (0..3) shifts the glyph right by
-/// sub/4 pixel for sub-pixel positioning (coverage atlases). `kind` is
-/// FONT_ATLAS_*. Returns null when the atlas is full or on bad input. The
-/// face must stay at the same address while its glyphs are cached. The
-/// returned pointer stays valid until the next call (copy the entry to keep
-/// it).
+/// Glyph g of face f at `px` pixels per em, drawn and packed on first use. `sub` (0..3) shifts it by sub/4 pixel;
+/// `kind` is FONT_ATLAS_*. Returns null on bad input or when the atlas is full (it doubles up to max_h first).
+/// The pointer is valid until the next call; f must not move while its glyphs are cached.
 export fn font_atlas_glyph(a: FontAtlas*, f: FontFace*, g: int32, px: float32, sub: int32, kind: int32) -> FontAtlasGlyph* {
   if (a->pixels == 0 || px <= 0.0 || px > 2048.0) { return (FontAtlasGlyph*)0; }
   if ((kind == FONT_ATLAS_MSDF) != (a->ch == 3)) { return (FontAtlasGlyph*)0; }
@@ -238,7 +222,6 @@ export fn font_atlas_glyph(a: FontAtlas*, f: FontFace*, g: int32, px: float32, s
   var key: uint64 = hash_key(f, g, size, sb, kind);
   var r: int64 = find(a, key, f, g, size, sb, kind);
   if (r >= 0) { return &a->slots.data[r].g; }
-  // Draw it.
   var b: FontBitmap;
   var p: FontPath;
   var s: float32 = px / (float32)f->upem;

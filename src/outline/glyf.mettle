@@ -1,5 +1,4 @@
-// TrueType outlines from the loca and glyf tables, simple and composite.
-// Spec: OpenType "glyf - Glyph data" and "loca - Index to location".
+// TrueType outlines: simple and composite glyphs from loca and glyf.
 
 import "std/mem";
 import "font/core/vec";
@@ -46,7 +45,6 @@ fn simple(f: FontFace*, o: int64, ln: int64, out: GOut*) -> bool {
   var lim: int64 = o + ln;
   if (endp + nc * 2 + 2 > lim) { return false; }
   var npts: int64 = (int64)font_u16(f, endp + (nc - 1) * 2) + 1;
-  // End points must go up.
   var prev: int64 = -1;
   for c: int64 in 0..nc {
     var e: int64 = (int64)font_u16(f, endp + c * 2);
@@ -155,7 +153,6 @@ fn load(f: FontFace*, g: int32, out: GOut*, depth: int32) -> bool {
     if (p > lim) { return false; }
     var first: int64 = out->pts.len;
     if (!load(f, cg, out, depth + 1)) { return false; }
-    // Transform the component's points.
     var k: int64 = first;
     while (k < out->pts.len) {
       var q: GPt* = &out->pts.data[k];

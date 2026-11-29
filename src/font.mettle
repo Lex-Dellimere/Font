@@ -1,17 +1,4 @@
-// font: fonts and text for Mettle, in pure Mettle.
-//
-//   import "font/font";
-//
-// This file re-exports every module. Exported names start with font_,
-// Font or FONT_.
-//
-//   core/     UTF-8 and small helpers
-//   sfnt/     opening fonts, tables, cmap, metrics, names
-//   outline/  glyph outlines (TrueType glyf, CFF)
-//   raster/   anti-aliased bitmaps, SDF and MSDF
-//   atlas/    glyph atlas for GPU text
-//   layout/   OpenType layout: GSUB, GPOS, kern
-//   text/     Unicode data, normalisation, line breaking, shaping, layout
+// Re-exports every module; exported names start with font_, Font or FONT_.
 
 import "font/core/vec";
 import "font/core/utf8";

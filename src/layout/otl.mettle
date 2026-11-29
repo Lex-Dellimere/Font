@@ -1,9 +1,4 @@
-// OpenType Layout common tables, shared by GSUB and GPOS: coverage, class
-// definitions, the script / language / feature lists, lookup flags with
-// GDEF glyph classes, and context matching.
-// Spec: OpenType "OpenType Layout Common Table Formats" and "GDEF".
-// The matching model (skipping glyphs per lookup flag, applying nested
-// lookups at matched positions) follows HarfBuzz's hb-ot-layout-gsubgpos.
+// Shared GSUB and GPOS tables: coverage, classes, script and feature lists, lookup flags, GDEF, context matching.
 
 import "font/core/vec";
 import "font/sfnt/face";
@@ -12,7 +7,6 @@ import "buffer";
 export const FONT_TAG_DFLT: uint32 = 0x44464C54;
 export const FONT_TAG_LATN: uint32 = 0x6C61746E;
 
-// Lookup flags.
 export const OTL_RTL: uint32 = 1;
 export const OTL_IGNORE_BASE: uint32 = 2;
 export const OTL_IGNORE_LIG: uint32 = 4;
@@ -77,7 +71,6 @@ export fn otl_class(f: FontFace*, o: int64, g: int32) -> int32 {
   return 0;
 }
 
-// Offset of a 16-bit sub-table offset at p, relative to base (0 when null).
 export fn otl_off16(f: FontFace*, base: int64, p: int64) -> int64 {
   var v: uint32 = font_u16(f, p);
   if (v == 0) { return 0; }
@@ -90,13 +83,11 @@ export fn otl_glyph_class(f: FontFace*, g: int32) -> int32 {
   return otl_class(f, otl_off16(f, f->gdef, f->gdef + 4), g);
 }
 
-/// GDEF mark attachment class.
 export fn otl_mark_class(f: FontFace*, g: int32) -> int32 {
   if (f->gdef == 0) { return 0; }
   return otl_class(f, otl_off16(f, f->gdef, f->gdef + 10), g);
 }
 
-// True when glyph g is in GDEF mark glyph set `set`.
 fn in_mark_set(f: FontFace*, set: int32, g: int32) -> bool {
   if (f->gdef == 0 || font_u16(f, f->gdef + 2) < 2) { return false; }
   var sets: int64 = otl_off16(f, f->gdef, f->gdef + 12);
@@ -122,7 +113,6 @@ export fn otl_skip(f: FontFace*, x: FontGlyph*, flag: uint32, markset: int32) ->
   return false;
 }
 
-// ---- Scripts, languages, features ----
 
 fn find_script(f: FontFace*, list: int64, tag: uint32) -> int64 {
   var n: int64 = (int64)font_u16(f, list);
@@ -161,7 +151,6 @@ export fn otl_collect(f: FontFace*, table: int64, script: uint32, lang: uint32,
   if (ls == 0) { return; }
   var nlookups: int64 = (int64)font_u16(f, llist);
   var nfeat: int64 = (int64)font_u16(f, flist);
-  // Mark used lookups in a bitmap so the result comes out sorted.
   var used: FontVec<uint8>;
   if (!font_vec_reserve<uint8>(&used, nlookups + 1)) { return; }
   for i: int64 in 0..nlookups { used.data[i] = 0; }
@@ -199,9 +188,7 @@ export fn otl_lookup(f: FontFace*, table: int64, index: int32) -> int64 {
   return otl_off16(f, llist, llist + 2 + (int64)index * 2);
 }
 
-// ---- Context matching ----
 
-/// State shared while applying lookups.
 export struct OtlCtx {
   f: FontFace*;
   buf: FontBuffer*;
@@ -247,7 +234,6 @@ export fn otl_prev(c: OtlCtx*, i: int64) -> int64 {
   return -1;
 }
 
-// How one context element is matched.
 export const OTL_BY_GLYPH: int32 = 0;   // value is a glyph number
 export const OTL_BY_CLASS: int32 = 1;   // value is a class in classdef
 export const OTL_BY_COVER: int32 = 2;   // value is an offset to a Coverage
@@ -298,7 +284,6 @@ export fn otl_match_ahead(c: OtlCtx*, e: int64, n: int64, p: int64, how: int32, 
   return true;
 }
 
-// A matched context rule: where its lookup records are and how many.
 export struct OtlRule { recs: int64; nrec: int64; last: int64; }
 
 /// Tries the context lookup sub-table at st (lookup type 5 in GSUB, 7 in
@@ -404,11 +389,7 @@ export fn otl_context(c: OtlCtx*, st: int64, chain: bool, i: int64, r: OtlRule*)
   return false;
 }
 
-// ---- Lookup digests ----
-// A digest is three 64-bit masks over different bits of the glyph number,
-// like HarfBuzz's hb_set_digest_t. When any mask lacks a glyph's bit, no
-// sub-table of the lookup can start at that glyph, so it is skipped
-// without reading the coverage tables.
+// Lookup digest (like hb_set_digest_t): three 64-bit masks; a glyph whose bit is missing cannot start any sub-table.
 
 export struct OtlDigest { m0: uint64; m4: uint64; m9: uint64; }
 
@@ -449,7 +430,6 @@ fn dg_coverage(f: FontFace*, d: OtlDigest*, o: int64) {
   }
 }
 
-/// True when the digest may contain glyph g.
 export fn otl_digest_may(d: OtlDigest*, g: int32) -> bool {
   var u: uint64 = (uint64)(uint32)g;
   return ((d->m0 >> (u & 63)) & 1) != 0 && ((d->m4 >> ((u >> 4) & 63)) & 1) != 0 && ((d->m9 >> ((u >> 9) & 63)) & 1) != 0;

@@ -23,7 +23,6 @@ export fn t_eq(name: string, got: int64, want: int64) {
   }
 }
 
-// A repeatable PRNG (xorshift64*).
 var g_rng: uint64 = 88172645463325252;
 export fn t_seed(s: uint64) { g_rng = s; if (g_rng == 0) { g_rng = 1; } }
 export fn t_rand() -> uint64 {

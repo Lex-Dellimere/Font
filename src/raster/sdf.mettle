@@ -1,19 +1,4 @@
-// Signed distance fields: single-channel SDF and multi-channel MSDF.
-//
-// MSDF follows msdfgen (Viktor Chlumsky, MIT licence): edges are coloured
-// so that each corner joins edges of different colours (edgeColoringSimple
-// with a 3 radian angle threshold), each channel stores the signed
-// pseudo-distance to the nearest edge of its colour, the sign is then
-// checked against the real non-zero fill, and pixels whose channels clash
-// with a neighbour are set to their median (msdfErrorCorrection).
-//
-// Differences from msdfgen: curves are cut into short lines (no piece
-// strays more than 1/100 pixel) and distances are measured to those lines,
-// so there is no cubic equation solving. Pseudo-distance at an edge's two
-// ends uses the end tangents, as msdfgen does.
-//
-// Pixel values: 128 is the outline, larger is inside. A distance of
-// `spread` pixels reaches 0 (outside) or 255 (inside).
+// SDF and MSDF after msdfgen (MIT). Pixel 128 is the outline, larger is inside; `spread` pixels reach 0 or 255.
 
 import "std/mem";
 import "std/math";
@@ -23,7 +8,7 @@ import "font/outline/path";
 import "font/outline/outline";
 import "raster";
 
-// One short straight piece of an edge, in pixel space (y down).
+// Straight piece of a flattened edge, in pixel space (y down); curves are cut to within 1/100 pixel.
 struct Seg { ax: float32; ay: float32; bx: float32; by: float32; edge: int32; }
 
 // One original outline edge: its pieces, colour and end tangents.
@@ -51,7 +36,6 @@ fn unit(dx: float32, dy: float32, ox: float32*, oy: float32*) {
 }
 
 fn add_edge(s: Shape*, pts: float32*, n: int32, contour: int32) {
-  // pts holds n + 1 points (x, y) along the edge.
   var e: Edge;
   e.first = (int32)s->segs.len;
   e.contour = contour;
@@ -86,7 +70,6 @@ fn pieces(m: float64, degree: float64) -> int32 {
   return n;
 }
 
-// Builds edges from the path, transformed into pixel space.
 fn build(s: Shape*, p: FontPath*, sx: float32, sy: float32, tx: float32, ty: float32) {
   var buf: float32[402];
   var k: int64 = 0;
@@ -143,7 +126,6 @@ fn build(s: Shape*, p: FontPath*, sx: float32, sy: float32, tx: float32, ty: flo
   }
 }
 
-// ---- Edge colouring (msdfgen edgeColoringSimple) ----
 
 const CYAN: int32 = 6;
 const MAGENTA: int32 = 5;
@@ -181,7 +163,6 @@ fn color_edges(s: Shape*) {
     if (c + 1 < nc) { b = (int64)s->cstart.data[c + 1]; }
     var n: int64 = b - a;
     if (n <= 0) { continue; }
-    // Find corners: a corner sits at the start of edge i.
     var corners: FontVec<int64>;
     for i: int64 in 0..n {
       var prev: Edge* = &s->edges.data[a + (i + n - 1) % n];
@@ -229,7 +210,6 @@ fn color_edges(s: Shape*) {
   }
 }
 
-// ---- Distances ----
 
 // Distance from (px, py) to segment sg; writes the nearest parameter t.
 fn seg_dist2(sg: Seg*, px: float32, py: float32, t: float32*) -> float32 {
@@ -272,9 +252,7 @@ fn to_byte(v: float32) -> uint8 {
   return (uint8)x;
 }
 
-// Signed pseudo-distance to edge e for point p: the plain distance, unless
-// the nearest point is an end of the edge and p lies beyond it, in which
-// case the distance to the end's tangent line is used when closer.
+// Signed pseudo-distance to edge e at p: the distance to the end tangent line when p lies beyond an end and that is closer.
 fn pseudo(s: Shape*, e: Edge*, px: float32, py: float32, dist: float32*, ortho: float32*) {
   var best: float32 = 1.0e30;
   var bi: int64 = 0;
@@ -314,7 +292,6 @@ fn pseudo(s: Shape*, e: Edge*, px: float32, py: float32, dist: float32*, ortho: 
   }
 }
 
-// Total signed area of the shape (orientation of its outer contours).
 fn area_sign(s: Shape*) -> float32 {
   var a: float32 = 0.0;
   for i: int64 in 0..s->segs.len {
@@ -331,7 +308,6 @@ fn free_shape(s: Shape*) {
   font_vec_free<int32>(&s->cstart);
 }
 
-// Sets up the output bitmap with `spread` pixels of padding.
 fn setup(p: FontPath*, sx: float32, sy: float32, shift_x: float32, shift_y: float32, spread: float32, ch: int32, out: FontBitmap*, s: Shape*) -> bool {
   out->w = 0; out->h = 0; out->x = 0; out->y = 0; out->ch = ch; out->data = (uint8*)0;
   var bx0: float32 = 0.0; var by0: float32 = 0.0; var bx1: float32 = 0.0; var by1: float32 = 0.0;
@@ -351,9 +327,8 @@ fn setup(p: FontPath*, sx: float32, sy: float32, shift_x: float32, shift_y: floa
   return true;
 }
 
-/// Single-channel signed distance field of a path. The bitmap gets
-/// `spread` pixels of padding on each side. Returns false for an empty
-/// path or when out of memory.
+/// Single-channel signed distance field of a path, with `spread` pixels of padding on each side.
+/// Returns false for an empty path or when out of memory.
 export fn font_path_sdf(p: FontPath*, sx: float32, sy: float32, shift_x: float32, shift_y: float32, spread: float32, out: FontBitmap*) -> bool {
   var s: Shape;
   if (spread <= 0.0 || !setup(p, sx, sy, shift_x, shift_y, spread, 1, out, &s)) { free_shape(&s); return false; }
@@ -364,7 +339,6 @@ export fn font_path_sdf(p: FontPath*, sx: float32, sy: float32, shift_x: float32
       var best: float32 = 1.0e30;
       for i: int64 in 0..s.segs.len {
         var sg: Seg* = &s.segs.data[i];
-        // Skip pieces whose box is farther than the best so far.
         var lx: float32 = f32_min(sg->ax, sg->bx) - px;
         var hx: float32 = px - f32_max(sg->ax, sg->bx);
         var ly: float32 = f32_min(sg->ay, sg->by) - py;
@@ -385,9 +359,8 @@ export fn font_path_sdf(p: FontPath*, sx: float32, sy: float32, shift_x: float32
   return true;
 }
 
-/// Multi-channel signed distance field (RGB, 3 bytes per pixel) of a path,
-/// for sharp corners when scaled up. Sample it in a shader with
-/// median(r, g, b). Padding and values as for font_path_sdf.
+/// Multi-channel signed distance field (RGB, 3 bytes per pixel) for sharp corners when scaled up;
+/// sample with median(r, g, b). Padding and values as for font_path_sdf.
 export fn font_path_msdf(p: FontPath*, sx: float32, sy: float32, shift_x: float32, shift_y: float32, spread: float32, out: FontBitmap*) -> bool {
   var s: Shape;
   if (spread <= 0.0 || !setup(p, sx, sy, shift_x, shift_y, spread, 3, out, &s)) { free_shape(&s); return false; }
@@ -406,7 +379,6 @@ export fn font_path_msdf(p: FontPath*, sx: float32, sy: float32, shift_x: float3
       for c in 0..3 { bd[c] = 1.0e30; bo[c] = 0.0; bv[c] = -1.0e30; }
       for e: int64 in 0..s.edges.len {
         var ed: Edge* = &s.edges.data[e];
-        // Skip an edge whose box is farther than every channel it could win.
         var worst: float32 = 0.0;
         for c in 0..3 { if ((ed->color & (1 << c)) != 0 && bd[c] > worst) { worst = bd[c]; } }
         var gx: float32 = f32_max(f32_max(ed->bx0 - px, px - ed->bx1), 0.0);
@@ -486,7 +458,6 @@ fn clashes(a: float32*, b: float32*, thr: float32) -> bool {
   return f32_abs(b1 - a1) >= thr && !(b0 == b1 && b0 == b2) && f32_abs(a2 - 0.5) >= f32_abs(b2 - 0.5);
 }
 
-/// SDF of glyph g at `px` pixels per em with `spread` pixels of range.
 export fn font_glyph_sdf(f: FontFace*, g: int32, px: float32, spread: float32, out: FontBitmap*) -> bool {
   var p: FontPath;
   var s: float32 = px / (float32)f->upem;
@@ -495,7 +466,6 @@ export fn font_glyph_sdf(f: FontFace*, g: int32, px: float32, spread: float32, o
   return ok;
 }
 
-/// MSDF of glyph g at `px` pixels per em with `spread` pixels of range.
 export fn font_glyph_msdf(f: FontFace*, g: int32, px: float32, spread: float32, out: FontBitmap*) -> bool {
   var p: FontPath;
   var s: float32 = px / (float32)f->upem;

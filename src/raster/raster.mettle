@@ -1,17 +1,4 @@
-// Anti-aliased glyph rasterising.
-//
-// This is the signed-area accumulation method from font-rs (Raph Levien),
-// also used by fontdue: every line segment adds its exact signed area
-// coverage into a float buffer, and one running sum over the buffer gives
-// each pixel's coverage. Curves are flattened into lines first (the same
-// subdivision counts as font-rs). Coverage is the absolute value of the
-// winding area, clamped to 1, which matches the non-zero rule for the
-// non-overlapping contours fonts use.
-//
-// Curves are cut into n straight pieces with n from Wang's formula
-// (n = sqrt(d(d-1)/8 * M / tol) for degree d, M the largest second
-// difference of the control points), so no piece strays more than TOL
-// pixels from the true curve. font-rs uses a looser count (about 0.14 px).
+// Anti-aliased rasteriser: signed-area accumulation from font-rs; curves are flattened to within TOL pixels (Wang).
 
 import "std/mem";
 import "std/math";
@@ -33,7 +20,6 @@ export struct FontBitmap {
   data: uint8*;   // w * h * ch bytes, row by row
 }
 
-/// Frees the bitmap's pixels.
 export fn font_bitmap_free(b: FontBitmap*) {
   if (b->data != 0) { free(b->data); }
   b->data = (uint8*)0;
@@ -41,7 +27,6 @@ export fn font_bitmap_free(b: FontBitmap*) {
   b->h = 0;
 }
 
-// Rasteriser state: the accumulation buffer and the transform.
 struct Ras {
   a: float32*;
   w: int64;
@@ -94,7 +79,6 @@ fn ras_line(r: Ras*, ax: float32, ay: float32, bx: float32, by: float32) {
     var hic: float32 = f32_ceil(hi);
     var hii: int64 = (int64)hic;
     if (hii <= loi + 1) {
-      // The segment stays inside one pixel column on this row.
       var xmf: float32 = 0.5 * (xa + xb) - lof;
       a[row + loi] = a[row + loi] + d - d * xmf;
       a[row + loi + 1] = a[row + loi + 1] + d * xmf;

@@ -1,14 +1,10 @@
-// CFF outlines: the CFF table and Type 2 charstrings.
-// Spec: Adobe Technical Note #5176 (CFF) and #5177 (Type 2 Charstrings),
-// and OpenType "CFF - Compact Font Format table".
+// CFF outlines: the CFF table and Type 2 charstrings (Adobe TN #5176, #5177).
 
 import "std/math";
 import "font/sfnt/face";
 import "path";
 
-// ---- INDEX ----
 
-/// Number of entries in the INDEX at o.
 fn idx_count(f: FontFace*, o: int64) -> int64 {
   if (o == 0) { return 0; }
   return (int64)font_u16(f, o);
@@ -40,7 +36,6 @@ fn idx_get(f: FontFace*, o: int64, i: int64, start: int64*, len: int64*) -> bool
   return true;
 }
 
-/// Offset just past the INDEX at o.
 fn idx_end(f: FontFace*, o: int64) -> int64 {
   var n: int64 = idx_count(f, o);
   if (n == 0) { return o + 2; }
@@ -49,7 +44,6 @@ fn idx_end(f: FontFace*, o: int64) -> int64 {
   return o + 3 + (n + 1) * osz - 1 + idx_off(f, o, n);
 }
 
-// ---- DICT ----
 
 // Reads the operands of operator op (escaped ops are 1200 + second byte)
 // from the DICT at [p, e). Returns how many were found (up to 4).
@@ -189,7 +183,6 @@ fn subr_bias(n: int64) -> int64 {
   return 32768;
 }
 
-// ---- Charstring interpreter ----
 
 struct Cs {
   f: FontFace*;
@@ -244,7 +237,6 @@ fn cs_run(c: Cs*, p0: int64, len: int64, depth: int32) {
     if (c->ops > 200000) { c->bad = true; return; }
     var b: int32 = (int32)font_u8(f, p);
     p = p + 1;
-    // Operands.
     if (b >= 32 || b == 28) {
       var v: float32 = 0.0;
       if (b == 28) { v = (float32)font_i16(f, p); p = p + 2; }
@@ -454,7 +446,6 @@ fn cs_escape(c: Cs*, op: int32, sp: int32) {
   c->sp = 0;
 }
 
-/// Appends the CFF outline of glyph g to path. False on damaged data.
 export fn font_cff_path(f: FontFace*, g: int32, path: FontPath*) -> bool {
   if (g < 0 || g >= f->num_glyphs) { return false; }
   var s: int64 = 0;

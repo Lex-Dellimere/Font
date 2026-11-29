@@ -15,7 +15,6 @@ fn main() -> int32 {
   var o: FontLayoutOpts;
   o.size = 16.0;
   var l: FontLayout;
-  // One line without wrapping, width equal to the shaped advance.
   t_ok("layout", font_layout(&f, text.chars, (int64)text.length, &o, &l));
   t_eq("one line", l.lines.len, 1);
   var b: FontBuffer;
@@ -26,7 +25,6 @@ fn main() -> int32 {
   font_line_metrics(&f, &asc, &desc, &gap);
   var lh: float32 = (float32)(asc - desc + gap) * 16.0 / (float32)f.upem;
   t_ok("height", fabs((float64)(l.height - lh)) < 0.01);
-  // Wrapped at 150 px: every line fits, lines start at word starts.
   for w in 0..4 {
     o.max_width = 60.0 + (float32)w * 70.0;
     font_layout(&f, text.chars, (int64)text.length, &o, &l);
@@ -41,10 +39,8 @@ fn main() -> int32 {
     }
     t_ok("lines fit", fits);
     t_ok("breaks between words", words);
-    // Glyph count is unchanged by wrapping.
     t_eq("all glyphs placed", l.glyphs.len, b.g.len);
   }
-  // Right alignment puts each line's end at the box edge.
   o.max_width = 200.0;
   o.align = FONT_ALIGN_RIGHT;
   font_layout(&f, text.chars, (int64)text.length, &o, &l);
@@ -58,7 +54,6 @@ fn main() -> int32 {
   font_layout(&f, text.chars, (int64)text.length, &o, &l);
   t_ok("centred", fabs((float64)(l.lines.data[0].x * 2.0 + l.lines.data[0].width - 200.0)) < 0.01);
   o.align = FONT_ALIGN_LEFT;
-  // A word longer than the line is cut.
   var long: string = "Supercalifragilisticexpialidocious";
   o.max_width = 50.0;
   font_layout(&f, long.chars, (int64)long.length, &o, &l);
@@ -66,7 +61,6 @@ fn main() -> int32 {
   var ok: bool = true;
   for i: int64 in 0..l.lines.len { if (l.lines.data[i].count == 0 || l.lines.data[i].width > 50.01) { ok = false; } }
   t_ok("cut pieces fit", ok);
-  // Hard breaks: CR LF, LF, and an empty line between.
   var hard: string = "one\r\ntwo\n\nfour";
   o.max_width = 0.0;
   font_layout(&f, hard.chars, (int64)hard.length, &o, &l);
@@ -74,7 +68,6 @@ fn main() -> int32 {
   t_eq("line 2 start", l.lines.data[1].start, 5);
   t_eq("empty line", l.lines.data[2].count, 0);
   t_ok("line spacing", fabs((float64)(l.lines.data[3].top - 3.0 * lh)) < 0.01);
-  // Hit testing and carets agree.
   o.max_width = 0.0;
   font_layout(&f, text.chars, (int64)text.length, &o, &l);
   var agree: bool = true;
@@ -87,7 +80,6 @@ fn main() -> int32 {
   t_ok("hit and caret agree", agree);
   t_eq("hit far right", font_layout_hit(&l, 10000.0, 1.0), (int64)text.length);
   t_eq("hit far left", font_layout_hit(&l, -5.0, 1.0), 0);
-  // Measuring and the empty string.
   var mw: float32 = 0.0; var mh: float32 = 0.0;
   font_measure(&f, text.chars, (int64)text.length, 16.0, &mw, &mh);
   t_ok("measure", fabs((float64)(mw - want)) < 0.01);

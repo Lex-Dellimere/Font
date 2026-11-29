@@ -1,7 +1,4 @@
-// GSUB: glyph substitution. Lookup types 1 (single), 2 (multiple),
-// 3 (alternate, first choice), 4 (ligature), 5 (context), 6 (chained
-// context), 7 (extension) and 8 (reverse chained single).
-// Spec: OpenType "GSUB - Glyph Substitution Table".
+// GSUB lookup types 1 to 8 (OpenType GSUB); alternate substitution takes the first choice.
 
 import "font/core/vec";
 import "font/sfnt/face";
@@ -43,7 +40,6 @@ fn sub_multiple(c: OtlCtx*, st: int64, i: int64) -> int64 {
   if (seq == 0) { return -1; }
   var n: int64 = (int64)font_u16(f, seq);
   if (n == 0) {
-    // Deleting a glyph is allowed.
     c->buf->g.data[i].uflags = c->buf->g.data[i].uflags | FONT_UF_DELETED;
     c->deleted = c->deleted + 1;
     return i + 1;
@@ -80,8 +76,6 @@ fn sub_ligature(c: OtlCtx*, st: int64, i: int64) -> int64 {
     if (nc == 0) { continue; }
     var e: int64 = otl_match_input(c, i, nc - 1, lig + 4, OTL_BY_GLYPH, 0, 0);
     if (e < 0) { continue; }
-    // Form the ligature: the first glyph becomes it, the other
-    // components go away, and marks skipped in between stay.
     var lid: int32 = c->buf->next_lig + 1;
     if (lid > 255) { lid = 1; }
     c->buf->next_lig = lid;
@@ -121,7 +115,6 @@ fn sub_ligature(c: OtlCtx*, st: int64, i: int64) -> int64 {
     c->buf->g.data[i].lig_id = (uint8)lid;
     c->buf->g.data[i].lig_comp = (uint8)0;
     if (c->buf->g.data[i].cls == (uint8)0) { c->buf->g.data[i].cls = (uint8)2; }
-    // The other components are marked and dropped at the end of the pass.
     for qq: int64 in 1..npos {
       var d: FontGlyph* = &c->buf->g.data[c->pos.data[qq]];
       d->uflags = d->uflags | FONT_UF_DELETED;
@@ -224,7 +217,6 @@ fn reverse_sub(c: OtlCtx*, st: int64, i: int64) -> bool {
   return true;
 }
 
-/// Applies the given GSUB lookups (in order) to the whole buffer.
 export fn font_gsub_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32>*) {
   if (f->gsub == 0) { return; }
   var c: OtlCtx;

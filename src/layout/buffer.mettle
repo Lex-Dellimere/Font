@@ -1,5 +1,4 @@
-// FontBuffer: the glyph run that shaping fills in.
-// Positions and advances are in font units until the caller scales them.
+// FontBuffer: the glyph run that shaping fills; positions and advances are in font units.
 
 import "font/core/vec";
 
@@ -29,13 +28,11 @@ export struct FontBuffer {
   next_lig: int32;
 }
 
-/// Empties the buffer but keeps its memory.
 export fn font_buffer_clear(b: FontBuffer*) {
   b->g.len = 0;
   b->next_lig = 0;
 }
 
-/// Frees the buffer's memory.
 export fn font_buffer_free(b: FontBuffer*) {
   font_vec_free<FontGlyph>(&b->g);
   b->next_lig = 0;
@@ -67,7 +64,6 @@ export fn font_buffer_compact(b: FontBuffer*) {
   b->g.len = w;
 }
 
-/// Removes glyph `at`.
 export fn font_buffer_remove(b: FontBuffer*, at: int64) {
   if (at < 0 || at >= b->g.len) { return; }
   for i: int64 in at..b->g.len - 1 { b->g.data[i] = b->g.data[i + 1]; }

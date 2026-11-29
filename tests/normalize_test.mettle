@@ -1,6 +1,4 @@
-// Unicode properties and normalization (NFD, NFC): every line of the official
-// NormalizationTest.txt, spot checks of each exported property function, the
-// "all other code points are unchanged" rule, and a fuzz run.
+// Unicode properties and normalization: NormalizationTest.txt, property spot checks and fuzzing.
 import "font/text/normalize";
 import "font/text/unicode_data";
 import "font/core/vec";
@@ -8,7 +6,6 @@ import "tutil";
 import "std/io";
 import "std/mem";
 
-// ---- NormalizationTest.txt ----
 
 const MAX_COL: int64 = 128;
 
@@ -31,10 +28,8 @@ fn equals_col(v: FontVec<uint32>*, c: Cols*, col: int64) -> bool {
   return true;
 }
 
-// The checks of the file header, as (form, input column, expected column).
-// Columns are numbered from 0: c1 is 0 and c5 is 4.
+// The checks of the file header as (form, input column, expected column); columns count from 0.
 fn want_col(k: int64) -> int64 {
-  // k 0..4 are NFC, k 5..9 are NFD.
   if (k == 0 || k == 1 || k == 2) { return 1; }
   if (k == 3 || k == 4) { return 3; }
   if (k == 5 || k == 6 || k == 7) { return 2; }
@@ -45,7 +40,6 @@ fn in_col(k: int64) -> int64 {
   return j;
 }
 
-// Checks one line. Returns the number of failed checks.
 fn check_line(c: Cols*, v: FontVec<uint32>*) -> int64 {
   var bad: int64 = 0;
   for k: int64 in 0..10 {
@@ -63,7 +57,6 @@ fn hex_value(c: uint8) -> int32 {
   return -1;
 }
 
-// Parses "c1;c2;c3;c4;c5;" into c. Returns false for a malformed line.
 fn parse_line(p: uint8*, ls: int64, le: int64, c: Cols*) -> bool {
   var col: int64 = 0;
   var acc: uint32 = 0;
@@ -107,7 +100,6 @@ fn run_official(seen: uint8*) {
     var le: int64 = i;
     while (le < n && p[le] != (uint8)10) { le = le + 1; }
     if (le > i && p[i] == (uint8)64) {
-      // "@Part1 # ..." starts part 1, and so on.
       part = (int64)p[i + 5] - 48;
     } else if (le > i && p[i] != (uint8)35) {
       total = total + 1;
@@ -159,7 +151,6 @@ fn run_unlisted(seen: uint8*) {
   font_vec_free<uint32>(&v);
 }
 
-// ---- property functions ----
 
 fn gc_is(cp: uint32, want: uint8) -> int64 {
   if (font_ucd_gc(cp) == want) { return 0; }
@@ -240,7 +231,6 @@ fn run_properties() {
   t_eq("compose with T base", (int64)font_ucd_compose(0xAC00, 0x11A7), 0);
   t_eq("compose last LV", (int64)font_ucd_compose(0x1112, 0x1175), 0xD7A4 - 28);
 
-  // Every pair decomposition either composes back or is excluded (0).
   var cp: uint32 = 0;
   var pairs: int64 = 0;
   var excluded: int64 = 0;
@@ -259,9 +249,7 @@ fn run_properties() {
   t_ok("some exclusions exist", excluded > 50 && excluded < 2000);
 }
 
-// ---- fuzz ----
 
-// Code points that exercise decomposition, ordering and composition.
 const POOL: uint32[44] = [
   0x41, 0x61, 0x44, 0x300, 0x301, 0x308, 0x323, 0x327, 0x328, 0x31B, 0x345, 0x5B0, 0x5B4, 0x93C,
   0x94D, 0x3099, 0x309A, 0x1100, 0x1161, 0x11A8, 0xAC00, 0xAC01, 0xD7A3, 0x1E0A, 0x1E0C, 0xC5,
@@ -275,8 +263,7 @@ fn same(a: FontVec<uint32>*, b: FontVec<uint32>*) -> bool {
   return true;
 }
 
-// True when no two neighbouring marks are out of order, and no code point
-// that still decomposes is left (NFD only).
+// True when no neighbouring marks are out of order and (NFD only) nothing left still decomposes.
 fn is_nfd(v: FontVec<uint32>*) -> bool {
   var a: uint32 = 0;
   var b: uint32 = 0;
@@ -300,19 +287,16 @@ fn check_text(name: string, p: uint32*, n: int64) {
   t_ok("{name} nfd", font_ucd_nfd(p, n, &d));
   t_ok("{name} nfc", font_ucd_nfc(p, n, &c));
   t_ok("{name} nfd ordered", is_nfd(&d));
-  // Normalizing again changes nothing.
   font_ucd_nfd(d.data, d.len, &d2);
   t_ok("{name} nfd idempotent", same(&d, &d2));
   font_ucd_nfc(c.data, c.len, &c2);
   t_ok("{name} nfc idempotent", same(&c, &c2));
-  // NFC of the decomposed text is NFC; NFD of the composed text is NFD.
   font_vec_free<uint32>(&c2);
   font_ucd_nfc(d.data, d.len, &c2);
   t_ok("{name} nfc(nfd)", same(&c, &c2));
   font_vec_free<uint32>(&d2);
   font_ucd_nfd(c.data, c.len, &d2);
   t_ok("{name} nfd(nfc)", same(&d, &d2));
-  // Composing never lengthens the text.
   t_ok("{name} nfc not longer", c.len <= d.len);
   font_vec_free<uint32>(&d); font_vec_free<uint32>(&c); font_vec_free<uint32>(&t);
   font_vec_free<uint32>(&d2); font_vec_free<uint32>(&c2);
@@ -321,7 +305,6 @@ fn check_text(name: string, p: uint32*, n: int64) {
 fn run_fuzz() {
   t_seed(4242);
   var p: uint32* = (uint32*)malloc(4 * 70000);
-  // Short texts from the pool, then from any code point.
   for round in 0..1500 {
     var n: int64 = (int64)(t_rand() % 24);
     for i: int64 in 0..n {
@@ -330,7 +313,6 @@ fn run_fuzz() {
     }
     check_text("pool", p, n);
   }
-  // Hangul: random jamo and syllables.
   for round in 0..300 {
     var n: int64 = (int64)(t_rand() % 12);
     for i: int64 in 0..n {
@@ -342,7 +324,6 @@ fn run_fuzz() {
     }
     check_text("hangul", p, n);
   }
-  // A very long run of marks with mixed classes must sort quickly.
   var marks: uint32[9] = [0x300, 0x323, 0x327, 0x334, 0x345, 0x5B0, 0x94D, 0x3099, 0x1D165];
   var n: int64 = 60000;
   for i: int64 in 0..n { p[i] = marks[(int64)(t_rand() % 9)]; }
@@ -351,8 +332,7 @@ fn run_fuzz() {
   t_eq("long marks length", d.len, n);
   t_ok("long marks ordered", is_nfd(&d));
   font_vec_free<uint32>(&d);
-  // The sort is stable: marks of one class (U+0300 and U+0301 are both 230)
-  // keep their order.
+// Stable: U+0300 and U+0301 both have class 230 and keep their order.
   var pool: uint32[3] = [0x300, 0x301, 0x323];
   for i: int64 in 0..n { p[i] = pool[(int64)(t_rand() % 3)]; }
   t_ok("stable nfd", font_ucd_nfd(p, n, &d));
@@ -366,7 +346,6 @@ fn run_fuzz() {
   }
   t_ok("sort is stable", stable);
   font_vec_free<uint32>(&d);
-  // A long text of base letters followed by marks.
   for i: int64 in 0..n { if (i % 3 == 0) { p[i] = 0x41; } else { p[i] = marks[(int64)(t_rand() % 9)]; } }
   var c: FontVec<uint32>;
   t_ok("long mixed nfc", font_ucd_nfc(p, n, &c));
@@ -375,7 +354,6 @@ fn run_fuzz() {
   free((rawptr)p);
 }
 
-// Appends to the vector instead of replacing its content.
 fn run_append() {
   var v: FontVec<uint32>;
   var x: uint32[2] = [0xC5, 0x41];

@@ -1,9 +1,4 @@
-// GPOS: glyph positioning. Lookup types 1 (single), 2 (pair), 3 (cursive),
-// 4 (mark to base), 5 (mark to ligature), 6 (mark to mark), 7 (context),
-// 8 (chained context) and 9 (extension). Device tables and variation data
-// are skipped (they only matter for hinted or variable fonts).
-// Spec: OpenType "GPOS - Glyph Positioning Table". Attachment offsets are
-// resolved at the end like HarfBuzz's propagate_attachment_offsets.
+// GPOS lookup types 1 to 9 (OpenType GPOS); device tables and variation data are skipped.
 
 import "font/core/vec";
 import "font/sfnt/face";
@@ -17,7 +12,6 @@ fn vr_size(fmt: uint32) -> int64 {
   return n * 2;
 }
 
-// Adds the value record at p (format fmt) to glyph x.
 fn vr_apply(f: FontFace*, fmt: uint32, p: int64, x: FontGlyph*) {
   var q: int64 = p;
   if ((fmt & 1) != 0) { x->x_off = x->x_off + font_i16(f, q); q = q + 2; }
@@ -336,7 +330,6 @@ export fn font_gpos_resolve(buf: FontBuffer*) {
     var base: FontGlyph* = &buf->g.data[j];
     x->y_off = x->y_off + base->y_off;
     if (x->atype == (uint8)1) {
-      // Pen distance from the base to this mark.
       var dist: int32 = 0;
       for k: int64 in j..i { dist = dist + buf->g.data[k].x_adv; }
       x->x_off = x->x_off + base->x_off - dist;

@@ -1,5 +1,4 @@
-// Line breaking (Unicode Standard Annex #14): every line of the official
-// LineBreakTest.txt, a few hand-written cases, and a fuzz run.
+// Line breaking: LineBreakTest.txt, hand-written cases and fuzzing.
 import "font/text/breaks";
 import "font/core/utf8";
 import "tutil";
@@ -19,7 +18,6 @@ fn bs(xs: int32[..]) -> S {
   return r;
 }
 
-// Breaks of a small text, as one byte per input byte.
 fn breaks_of(s: S, out: uint8*) {
   font_line_breaks(s.p, s.n, out);
 }
@@ -31,9 +29,7 @@ fn hex_value(c: uint8) -> int32 {
   return -1;
 }
 
-// Checks one data line of LineBreakTest.txt: "x 0041 x 0020 / 0042 / # ...",
-// where x is the multiplication sign (no break) and / the division sign
-// (break). Returns true when our result matches.
+// Checks one LineBreakTest.txt line ("x 0041 x 0020 / 0042 / # ..."): x is no break, / is a break.
 fn check_line(p: uint8*, ls: int64, le: int64, text: uint8*, want: uint8*, got: uint8*) -> bool {
   var len: int64 = 0;
   var acc: uint32 = 0;
@@ -116,7 +112,6 @@ fn run_official() {
 
 fn run_cases() {
   var out: uint8[64];
-  // Empty text and one character.
   var e: S = bs();
   breaks_of(e, &out[0]);
   t_eq("empty out[0]", (int64)out[0], (int64)MAND);
@@ -124,13 +119,11 @@ fn run_cases() {
   breaks_of(one, &out[0]);
   t_eq("one out[0]", (int64)out[0], (int64)NO);
   t_eq("one out[1]", (int64)out[1], (int64)MAND);
-  // "a b": a break is allowed after the space only.
   var ab: S = bs(97, 32, 98);
   breaks_of(ab, &out[0]);
   t_eq("a b [1]", (int64)out[1], (int64)NO);
   t_eq("a b [2]", (int64)out[2], (int64)OK);
   t_eq("a b [3]", (int64)out[3], (int64)MAND);
-  // Hard breaks are mandatory; CR LF is one break.
   var lf: S = bs(97, 10, 98);
   breaks_of(lf, &out[0]);
   t_eq("a LF b", (int64)out[2], (int64)MAND);
@@ -138,7 +131,6 @@ fn run_cases() {
   breaks_of(crlf, &out[0]);
   t_eq("CR LF inside", (int64)out[2], (int64)NO);
   t_eq("CR LF after", (int64)out[3], (int64)MAND);
-  // A two-byte character: only its first byte is a position.
   var e2: S = bs(97, 195, 169, 32, 98);
   breaks_of(e2, &out[0]);
   t_eq("2-byte middle", (int64)out[2], (int64)NO);
@@ -148,11 +140,9 @@ fn run_cases() {
   breaks_of(badb, &out[0]);
   t_eq("bad byte 1", (int64)out[1], (int64)NO);
   t_eq("bad byte 2", (int64)out[2], (int64)NO);
-  // Two ideographs may break between them.
   var cjk: S = bs(228, 184, 128, 228, 186, 140);
   breaks_of(cjk, &out[0]);
   t_eq("cjk break", (int64)out[3], (int64)OK);
-  // Regional indicators pair up: four of them break after the second.
   var ri: S = bs(240, 159, 135, 166, 240, 159, 135, 167, 240, 159, 135, 168, 240, 159, 135, 169);
   breaks_of(ri, &out[0]);
   t_eq("ri 1|2", (int64)out[4], (int64)NO);
@@ -160,7 +150,6 @@ fn run_cases() {
   t_eq("ri 3|4", (int64)out[12], (int64)NO);
 }
 
-// Code points that exercise most classes, for the structured fuzz.
 const PICK: uint32[46] = [
   0x41, 0x20, 0x0A, 0x0D, 0x0B, 0x85, 0x200B, 0x200D, 0x2060, 0xA0, 0x308, 0x302A, 0x2E, 0x2C,
   0x30, 0x39, 0x24, 0x25, 0x28, 0x29, 0x22, 0xAB, 0xBB, 0x2018, 0x2019, 0x2D, 0x4E00, 0x3042,
@@ -168,9 +157,7 @@ const PICK: uint32[46] = [
   0x2F, 0x3008, 0x3009, 0xFFFD, 0x10FFFF, 0x1F000
 ];
 
-// Checks the invariants that hold for any input.
 fn check_invariants(name: string, p: uint8*, n: int64, out: uint8*) {
-  // Eight guard bytes after the result must stay untouched.
   for g: int64 in 0..8 { out[n + 1 + g] = (uint8)0xA5; }
   font_line_breaks(p, n, out);
   var guard: bool = true;
@@ -195,13 +182,11 @@ fn run_fuzz() {
   t_seed(12345);
   var p: uint8* = (uint8*)malloc(4096);
   var out: uint8* = (uint8*)malloc(4096 + 16);
-  // Random bytes: mostly ill-formed UTF-8.
   for round in 0..300 {
     var n: int64 = (int64)(t_rand() % 600);
     for i: int64 in 0..n { p[i] = (uint8)(t_rand() & 255); }
     check_invariants("bytes", p, n, out);
   }
-  // Random bytes biased towards ASCII, controls and lead bytes.
   for round in 0..300 {
     var n: int64 = (int64)(t_rand() % 600);
     for i: int64 in 0..n {
@@ -212,7 +197,6 @@ fn run_fuzz() {
     }
     check_invariants("mixed", p, n, out);
   }
-  // Well-formed text built from interesting code points, and from any scalar.
   for round in 0..600 {
     var count: int64 = (int64)(t_rand() % 100);
     var n: int64 = 0;
@@ -223,7 +207,6 @@ fn run_fuzz() {
     }
     check_invariants("scalars", p, n, out);
   }
-  // Long inputs: many combining marks, many spaces, many digits.
   for kind in 0..3 {
     var n: int64 = 0;
     while (n + 4 < 4000) {

@@ -1,15 +1,10 @@
-// Fuzzing: damaged fonts must never crash or hang. Each round copies a
-// real font, damages it (bytes flipped inside one table, a table's start
-// overwritten, or the file cut short) and runs every public entry point
-// on the result. Run it with `mbuild -p safe test fuzz` too, where every
-// memory access is bounds checked.
+// Fuzzing: damaged fonts must not crash or hang; also run with `mbuild -p safe test fuzz`.
 import "font/font";
 import "tutil";
 import "std/io";
 import "std/mem";
 
-// Distance fields are slow on damaged glyphs with huge boxes, so only a
-// limited number are made per font.
+// Distance fields are slow on damaged glyphs with huge boxes, so each font gets a limited number.
 var g_sdf_left: int32 = 0;
 
 fn exercise(p: uint8*, n: int64) {
@@ -72,7 +67,6 @@ fn main() -> int32 {
       mem_copy(p, src, n);
       var m: int64 = n;
       var kind: uint64 = t_rand() % 4;
-      // Pick a table to damage.
       var rec: int64 = 12 + (int64)(t_rand() % (uint64)ntab) * 16;
       var off: int64 = ((int64)src[rec + 8] << 24) | ((int64)src[rec + 9] << 16) | ((int64)src[rec + 10] << 8) | (int64)src[rec + 11];
       var len: int64 = ((int64)src[rec + 12] << 24) | ((int64)src[rec + 13] << 16) | ((int64)src[rec + 14] << 8) | (int64)src[rec + 15];
@@ -90,7 +84,6 @@ fn main() -> int32 {
       }
       exercise(p, m);
     }
-    // Pure noise and empty input too.
     for k: int64 in 0..4096 { p[k] = (uint8)(t_rand() & 255); }
     exercise(p, 4096);
     exercise(p, 0);

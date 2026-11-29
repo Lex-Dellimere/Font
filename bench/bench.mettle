@@ -1,9 +1,4 @@
-// Benchmark: rasterising, SDF, shaping and layout speed.
-//
-//   mbuild bench
-//
-// Compare with FreeType and HarfBuzz on the same work using
-// `python3 tools/bench_reference.py` (it calls the system libraries).
+// Benchmark: rasterising, SDF, shaping and layout speed; run with `mbuild bench`.
 
 import "std/io";
 import "std/mem";

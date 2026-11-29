@@ -1,12 +1,4 @@
-// Basic text shaping: UTF-8 text in, positioned glyphs out.
-//
-// Steps follow HarfBuzz's default ("generic") shaper: map characters with
-// cmap (honouring variation selectors), set GDEF classes, apply the GSUB
-// features ccmp, locl, rlig, liga, clig, calt and rclt, set advances,
-// apply the GPOS features kern, mark, mkmk, curs, dist, abvm and blwm (or
-// the legacy kern table when GPOS has no kerning), then resolve mark and
-// cursive attachments. Complex-script shaping (Arabic joining, Indic
-// reordering) is not done yet.
+// Shaping after HarfBuzz's generic shaper: cmap, GSUB, advances, GPOS or kern, mark attachment. No complex scripts.
 
 import "std/math";
 import "font/core/vec";
@@ -23,7 +15,6 @@ import "font/outline/glyf";
 import "font/outline/outline";
 import "unicode_data";
 
-/// Makes a 4-byte tag from a 4-character string such as "liga".
 export fn font_tag(s: string) -> uint32 {
   var t: uint32 = 0;
   for i in 0..4 {
@@ -50,7 +41,6 @@ export struct FontShapeOpts {
   nfeat: int32;
 }
 
-/// Adds a feature switch to the options ("smcp" on, "liga" off, ...).
 export fn font_shape_feature(o: FontShapeOpts*, tag: string, on: bool) {
   if (o->nfeat >= 16) { return; }
   o->feats[o->nfeat].tag = font_tag(tag);
@@ -87,7 +77,6 @@ fn is_ext_pict(cp: uint32) -> bool {
   return (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x2600 && cp <= 0x27BF) || cp == 0x2B50 || cp == 0x2B55;
 }
 
-// General category of an ASCII character without a table search.
 fn ascii_gc(cp: uint32) -> uint8 {
   if (cp < 0x20 || cp == 0x7F) { return FONT_GC_Cc; }
   if (cp == 0x20) { return FONT_GC_Zs; }
@@ -135,7 +124,6 @@ fn set_props(b: FontBuffer*) {
   }
 }
 
-// Gives every character of a grapheme the cluster of its first character.
 fn form_clusters(b: FontBuffer*) {
   var start: int64 = 0;
   for i: int64 in 1..b->g.len + 1 {
@@ -149,7 +137,6 @@ fn form_clusters(b: FontBuffer*) {
 
 fn has_glyph(f: FontFace*, cp: uint32) -> bool { return font_glyph_index(f, cp) != 0; }
 
-// Appends cp to out with x's cluster and properties.
 fn put_char(out: FontVec<FontGlyph>*, x: FontGlyph*, cp: uint32) {
   var y: FontGlyph = *x;
   y.cp = cp;
@@ -216,7 +203,6 @@ fn normalize(f: FontFace*, b: FontBuffer*) -> bool {
     if (decompose(f, x, &out, lone, x->cp, 0) == 0) { font_vec_push<FontGlyph>(&out, *x); }
     i = i + 1;
   }
-  // Sort each run of marks (combining class > 0) by class, stably.
   var s: int64 = 0;
   while (s < out.len) {
     if (out.data[s].ccc == (uint8)0) { s = s + 1; continue; }
@@ -235,7 +221,6 @@ fn normalize(f: FontFace*, b: FontBuffer*) -> bool {
     }
     s = e;
   }
-  // Recompose.
   b->g.len = 0;
   var starter: int64 = -1;
   for k: int64 in 0..out.len {
@@ -410,9 +395,7 @@ export fn font_shape(f: FontFace*, text: uint8*, len: int64, opts: FontShapeOpts
   return true;
 }
 
-// ---- Fallback mark positioning (hb-ot-shape-fallback.cc) ----
-// For fonts without GPOS: marks are placed on their base by glyph boxes and
-// combining class.
+// Fallback mark positioning for fonts without GPOS (hb-ot-shape-fallback.cc).
 
 struct Ext { xb: int32; yb: int32; w: int32; h: int32; }   // HarfBuzz glyph extents (h < 0)
 
@@ -512,7 +495,6 @@ fn fallback_marks(f: FontFace*, b: FontBuffer*) {
   }
 }
 
-/// Total advance of the shaped run in font units.
 export fn font_shape_width(buf: FontBuffer*) -> int64 {
   var w: int64 = 0;
   for k: int64 in 0..buf->g.len { w = w + (int64)buf->g.data[k].x_adv; }

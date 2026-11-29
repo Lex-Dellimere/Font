@@ -1,24 +1,15 @@
-// FontFace: one parsed font face, plus bounds-checked readers for its bytes.
-//
-// The font bytes are borrowed: keep them alive while the face is in use.
-// Every read checks the bounds and gives 0 when it would run past the end,
-// so damaged fonts give wrong answers but never crash.
-//
-// Spec: OpenType 1.9.1 (ISO/IEC 14496-22), "Font file" and table chapters.
+// FontFace and bounds-checked byte readers (OpenType 1.9.1); the font bytes are borrowed and bad reads give 0.
 
-// Status codes.
 export const FONT_OK: int32 = 0;
 export const FONT_E_FORMAT: int32 = 1;    // not a font we understand
 export const FONT_E_MISSING: int32 = 2;   // a required table is missing or bad
 export const FONT_E_INDEX: int32 = 3;     // face index out of range
 export const FONT_E_MEM: int32 = 4;       // out of memory
 
-// What kind of outlines the face has.
 export const FONT_OUTLINE_NONE: int32 = 0;
 export const FONT_OUTLINE_GLYF: int32 = 1;   // TrueType quadratic outlines
 export const FONT_OUTLINE_CFF: int32 = 2;    // CFF cubic outlines
 
-// Table tags as big-endian numbers.
 export const FONT_TAG_HEAD: uint32 = 0x68656164;
 export const FONT_TAG_HHEA: uint32 = 0x68686561;
 export const FONT_TAG_MAXP: uint32 = 0x6D617870;
@@ -97,32 +88,27 @@ export struct FontFace {
   cff: FontCff;
 }
 
-/// Unsigned byte at o (0 when out of range).
 export fn font_u8(f: FontFace*, o: int64) -> uint32 {
   if (o < 0 || o >= f->len) { return 0; }
   return (uint32)f->data[o];
 }
 
-/// Big-endian uint16 at o (0 when out of range).
 export fn font_u16(f: FontFace*, o: int64) -> uint32 {
   if (o < 0 || o + 2 > f->len) { return 0; }
   return ((uint32)f->data[o] << 8) | (uint32)f->data[o + 1];
 }
 
-/// Big-endian int16 at o (0 when out of range).
 export fn font_i16(f: FontFace*, o: int64) -> int32 {
   var v: int32 = (int32)font_u16(f, o);
   if (v >= 32768) { v = v - 65536; }
   return v;
 }
 
-/// Big-endian uint24 at o (0 when out of range).
 export fn font_u24(f: FontFace*, o: int64) -> uint32 {
   if (o < 0 || o + 3 > f->len) { return 0; }
   return ((uint32)f->data[o] << 16) | ((uint32)f->data[o + 1] << 8) | (uint32)f->data[o + 2];
 }
 
-/// Big-endian uint32 at o (0 when out of range).
 export fn font_u32(f: FontFace*, o: int64) -> uint32 {
   if (o < 0 || o + 4 > f->len) { return 0; }
   return ((uint32)f->data[o] << 24) | ((uint32)f->data[o + 1] << 16)

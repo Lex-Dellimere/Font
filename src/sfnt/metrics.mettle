@@ -1,11 +1,9 @@
-// Glyph and font metrics: hmtx, vmtx, scale factors and the name table.
-// Spec: OpenType hmtx, vmtx, hhea, OS/2 and name chapters.
+// Glyph and font metrics: hmtx, vmtx, scale factors and names.
 
 import "face";
 import "font/core/utf8";
 import "font/outline/glyf";
 
-/// Advance width of glyph g in font units.
 export fn font_advance(f: FontFace*, g: int32) -> int32 {
   if (g < 0 || g >= f->num_glyphs) { return 0; }
   var i: int32 = g;
@@ -13,7 +11,6 @@ export fn font_advance(f: FontFace*, g: int32) -> int32 {
   return (int32)font_u16(f, f->hmtx + (int64)i * 4);
 }
 
-/// Left side bearing of glyph g in font units.
 export fn font_lsb(f: FontFace*, g: int32) -> int32 {
   if (g < 0 || g >= f->num_glyphs) { return 0; }
   if (g < f->num_hmetrics) { return font_i16(f, f->hmtx + (int64)g * 4 + 2); }
@@ -69,7 +66,6 @@ export fn font_glyf_box(f: FontFace*, g: int32, x0: int32*, y0: int32*, x1: int3
   return true;
 }
 
-// Name IDs.
 export const FONT_NAME_FAMILY: int32 = 1;
 export const FONT_NAME_SUBFAMILY: int32 = 2;
 export const FONT_NAME_FULL: int32 = 4;

@@ -1,5 +1,4 @@
-// glyphview: prints a glyph as ASCII art (a debugging aid).
-//   glyphview FILE CHAR PX
+// glyphview FILE CHAR PX: prints a glyph as ASCII art.
 import "std/io";
 import "std/mem";
 import "std/conv";

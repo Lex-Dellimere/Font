@@ -1,15 +1,4 @@
-// Line break opportunities, following Unicode Standard Annex #14 (the Unicode
-// Line Breaking Algorithm), rules LB2 to LB31.
-//
-// The text is walked once, item by item. An item is one base code point
-// together with the combining marks and zero width joiners that follow it
-// (rule LB9), so rules see a sequence of items instead of raw code points.
-// Between two items we run the rules in order and the first one that applies
-// decides. Rules that need to look back ("OP SP*", "NU (SY | IS)*") keep a
-// small flag in LbState. Rules that need to look ahead decode one or two more
-// items.
-//
-// Bad UTF-8 bytes decode to U+FFFD (see core/utf8).
+// Line break opportunities per UAX #14, rules LB2 to LB31; bad UTF-8 decodes to U+FFFD.
 
 import "font/core/utf8";
 import "linebreak_data";
@@ -273,12 +262,9 @@ fn lb_rule(st: LbState*, nx: LbItem*, a1c: int32, a1ea: bool, a2c: int32) -> uin
   return FONT_BREAK_ALLOWED;
 }
 
-/// Finds line break opportunities in the UTF-8 text s[0..n]. Writes n + 1
-/// bytes to out: out[i] is the status of the position just before byte i, one
-/// of FONT_BREAK_NO, FONT_BREAK_ALLOWED and FONT_BREAK_MANDATORY. Positions
-/// that are not the start of a code point are FONT_BREAK_NO. out[0] is
-/// FONT_BREAK_NO (LB2) and out[n] is FONT_BREAK_MANDATORY (LB3); for an empty
-/// text out[0] is FONT_BREAK_MANDATORY. Bad bytes count as U+FFFD.
+/// Finds line break opportunities in the UTF-8 text s[0..n]. Writes n + 1 bytes to out: out[i] is the status
+/// before byte i (FONT_BREAK_NO, FONT_BREAK_ALLOWED or FONT_BREAK_MANDATORY). Bytes inside a code point are NO.
+/// out[0] is NO (LB2) and out[n] is MANDATORY (LB3); an empty text gives MANDATORY at out[0].
 export fn font_line_breaks(s: uint8*, n: int64, out: uint8*) {
   if (n < 0) { return; }
   for i: int64 in 0..n { out[i] = FONT_BREAK_NO; }
@@ -295,7 +281,6 @@ export fn font_line_breaks(s: uint8*, n: int64, out: uint8*) {
   var pos: int64 = cur.end;
   while (pos < n) {
     lb_item(s, n, pos, &nx);
-    // Look ahead only for the rules that need it.
     var a1c: int32 = NONE;
     var a1ea: bool = false;
     var a2c: int32 = NONE;

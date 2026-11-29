@@ -1,5 +1,4 @@
-// Atlas: glyphs are cached, never overlap, stay inside, and match a fresh
-// rasterisation; the atlas grows when full.
+// Atlas: caching, no overlap, agreement with fresh rasterisation, growth.
 import "font/font";
 import "tutil";
 import "std/io";
@@ -39,7 +38,6 @@ fn main() -> int32 {
     }
   }
   t_eq("no overlaps", (int64)overlaps, 0);
-  // Pixels in the atlas equal a fresh bitmap.
   var g: int32 = font_glyph_index(&f, 64);
   var e: FontAtlasGlyph* = font_atlas_glyph(&a, &f, g, 33.0, 0, FONT_ATLAS_COVERAGE);
   var b: FontBitmap;
@@ -52,7 +50,6 @@ fn main() -> int32 {
   }
   t_ok("pixels match", same);
   font_bitmap_free(&b);
-  // A small atlas that cannot grow fills up and returns null, then clears.
   var s: FontAtlas;
   font_atlas_init(&s, 64, 64, 64, 1);
   var full: bool = false;
@@ -61,7 +58,6 @@ fn main() -> int32 {
   font_atlas_clear(&s);
   t_ok("usable after clear", font_atlas_glyph(&s, &f, font_glyph_index(&f, 65), 40.0, 0, FONT_ATLAS_COVERAGE) != 0);
   font_atlas_free(&s);
-  // MSDF atlas.
   var m: FontAtlas;
   font_atlas_init(&m, 128, 128, 512, 3);
   t_ok("msdf glyph", font_atlas_glyph(&m, &f, font_glyph_index(&f, 65), 32.0, 0, FONT_ATLAS_MSDF) != 0);

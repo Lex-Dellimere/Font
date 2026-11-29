@@ -1,5 +1,4 @@
-// shapedump: shapes text and prints glyphs like `hb-shape --no-glyph-names`.
-//   shapedump FILE TEXT [FEATURE...]   (feature: liga, -liga, +smcp)
+// shapedump FILE TEXT [FEATURE...]: prints shaped glyphs like `hb-shape --no-glyph-names`; features: liga, -liga, +smcp.
 import "std/io";
 import "std/mem";
 import "std/conv";

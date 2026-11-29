@@ -1,6 +1,4 @@
-// Shaping: glyphs, clusters, advances and offsets must equal HarfBuzz's
-// OpenType shaper (tests/data/shape_expected.txt, made with
-// tools/compare_harfbuzz.py) for the texts in tests/data/shape_texts.txt.
+// Shaping equals HarfBuzz output in tests/data/shape_expected.txt (made by tools/compare_harfbuzz.py).
 import "font/font";
 import "tutil";
 import "std/io";
@@ -19,7 +17,6 @@ fn format(b: FontBuffer*) -> string {
   return out + "]";
 }
 
-// Splits data[0..n] into lines (without the newline).
 fn lines(p: uint8*, n: int64, starts: int64*, lens: int64*, max: int64) -> int64 {
   var c: int64 = 0;
   var s: int64 = 0;
@@ -56,7 +53,6 @@ fn main() -> int32 {
     for e: int64 in 0..ne {
       var line: string = str_from_bytes((cstring)(ep + es[e]), el[e]);
       if (line[0] == '#') { continue; }
-      // "font<TAB>text<TAB>glyphs"
       var t1: int64 = 0;
       while (t1 < el[e] && ep[es[e] + t1] != (uint8)9) { t1 = t1 + 1; }
       var t2: int64 = t1 + 1;
@@ -72,7 +68,6 @@ fn main() -> int32 {
       t_ok("shape font {fi} text {tidx}", got == want);
       if (got != want) { println("  got  {got}\n  want {want}"); }
     }
-    // Features can be switched: no ligatures, and small caps where present.
     var o: FontShapeOpts;
     font_shape_feature(&o, "liga", false);
     var office: string = "office";

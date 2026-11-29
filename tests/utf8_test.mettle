@@ -23,7 +23,6 @@ fn main() -> int32 {
   t_eq("4-byte", (int64)font_utf8_decode(a.p, 10, 6, &used), 0x1F600);
   t_eq("count", count_cps(a), 4);
   t_ok("valid", font_utf8_valid(a.p, 10));
-  // Overlong, surrogate, too-large and truncated forms are each one U+FFFD.
   var bad: S = bs(192, 175);
   t_eq("overlong C0", count_cps(bad), 2);
   t_ok("overlong invalid", !font_utf8_valid(bad.p, 2));
@@ -39,7 +38,6 @@ fn main() -> int32 {
   t_eq("truncated then A", count_cps(mid), 2);
   var fffd: S = bs(239, 191, 189);
   t_ok("real FFFD valid", font_utf8_valid(fffd.p, 3));
-  // Round trip for every scalar value.
   var buf: uint8[4];
   var okc: int64 = 0;
   var cp: uint32 = 0;
@@ -51,7 +49,6 @@ fn main() -> int32 {
     cp = cp + 1;
   }
   t_eq("round trip all scalars", okc, 0x110000 - 0x800);
-  // Fuzz: random bytes never read past the end and always make progress.
   t_seed(7);
   var p: uint8* = (uint8*)malloc(4096);
   for round in 0..200 {

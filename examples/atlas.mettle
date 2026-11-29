@@ -1,11 +1,4 @@
-// atlas: packs the printable ASCII glyphs of a font into a glyph atlas at
-// three sizes and writes the atlas as a PGM image (or MSDF as PPM).
-//
-//   atlas FONT [msdf] > atlas.pgm
-//
-// A real program would upload a.pixels to a texture and draw quads using
-// the FontAtlasGlyph rectangles; font_atlas_glyph returns the same entry
-// on later calls, so it can be called for every glyph of every frame.
+// atlas FONT [msdf] > atlas.pgm: packs printable ASCII glyphs at three sizes and writes the atlas as PGM (PPM for MSDF).
 
 import "std/io";
 import "std/mem";
