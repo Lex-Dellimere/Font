@@ -13,7 +13,10 @@ fn read_file(path: cstring, n: int64*) -> uint8* {
   var p: uint8* = (uint8*)malloc(cap);
   var len: int64 = 0;
   while (true) {
-    if (len + 65536 > cap) { cap = cap * 2; p = (uint8*)realloc(p, cap); }
+    if (len + 65536 > cap) {
+      cap = cap * 2;
+      p = (uint8*)realloc(p, cap);
+    }
     var got: int64 = fread((cstring)(p + len), 1, 65536, fp);
     len = len + got;
     if (got < 65536) { break; }
@@ -25,17 +28,24 @@ fn read_file(path: cstring, n: int64*) -> uint8* {
 
 fn num(v: float32) -> string {
   var r: int64 = 0;
-  if (v >= 0.0) { r = (int64)(v * 100.0 + 0.5); } else { r = -(int64)(-v * 100.0 + 0.5); }
+  if (v >= 0.0) { r = (int64)(v * 100.0 + 0.5); }
+  else { r = -(int64)(-v * 100.0 + 0.5); }
   if (r % 100 == 0) { return "{r / 100}"; }
   var neg: string = "";
-  if (r < 0) { neg = "-"; r = -r; }
+  if (r < 0) {
+    neg = "-";
+    r = -r;
+  }
   var frac: int64 = r % 100;
   if (frac < 10) { return "{neg}{r / 100}.0{frac}"; }
   return "{neg}{r / 100}.{frac}";
 }
 
 fn main(argc: int32, argv: cstring*) -> int32 {
-  if (argc < 2) { println("usage: fontdump FILE [INDEX]"); return 2; }
+  if (argc < 2) {
+    println("usage: fontdump FILE [INDEX]");
+    return 2;
+  }
   var idx: int32 = 0;
   if (argc > 2) {
     match (str_to_i64(str_from_cstr(argv[2]))) {
@@ -45,10 +55,16 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   }
   var n: int64 = 0;
   var data: uint8* = read_file(argv[1], &n);
-  if (data == 0) { println("cannot read"); return 1; }
+  if (data == 0) {
+    println("cannot read");
+    return 1;
+  }
   var f: FontFace;
   var st: int32 = font_init(&f, data, n, idx);
-  if (st != FONT_OK) { println("error {st}"); return 1; }
+  if (st != FONT_OK) {
+    println("error {st}");
+    return 1;
+  }
   println("upem {f.upem} glyphs {f.num_glyphs} hhea {f.ascent} {f.descent} {f.line_gap}");
   var cp: uint32 = 0;
   while (cp <= 0x10FFFF) {
@@ -60,7 +76,10 @@ fn main(argc: int32, argv: cstring*) -> int32 {
   for g in 0..f.num_glyphs {
     println("adv {g} {font_advance(&f, g)} {font_lsb(&f, g)}");
     font_path_clear(&p);
-    if (!font_glyph_path(&f, g, &p)) { println("path {g} BAD"); continue; }
+    if (!font_glyph_path(&f, g, &p)) {
+      println("path {g} BAD");
+      continue;
+    }
     var s: string = "path {g}";
     var k: int64 = 0;
     for i: int64 in 0..p.cmds.len {

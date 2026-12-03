@@ -1,4 +1,4 @@
-// Line break opportunities per UAX #14, rules LB2 to LB31; bad UTF-8 decodes to U+FFFD.
+// line break opportunities per UAX #14, rules LB2 to LB31. bad UTF-8 decodes to U+FFFD.
 
 import "font/core/utf8";
 import "linebreak_data";
@@ -51,7 +51,7 @@ const VI: int32 = FONT_LB_VI;
 const WJ: int32 = FONT_LB_WJ;
 const ZW: int32 = FONT_LB_ZW;
 const ZWJ: int32 = FONT_LB_ZWJ;
-// Quotation marks with General_Category Pi and Pf.
+// quotation marks with General_Category Pi and Pf.
 const QU_PI: int32 = FONT_LB_QU_PI;
 const QU_PF: int32 = FONT_LB_QU_PF;
 
@@ -86,7 +86,7 @@ struct LbState {
   ri: int32;        // number of RI items ending here (LB30a)
 }
 
-// Reads the item that starts at s[pos]. Needs pos < n.
+// reads the item that starts at s[pos]. needs pos < n.
 fn lb_item(s: uint8*, n: int64, pos: int64, it: LbItem*) {
   var used: int64 = 0;
   var cp: uint32 = font_utf8_decode(s, n, pos, &used);
@@ -120,22 +120,26 @@ fn lb_item(s: uint8*, n: int64, pos: int64, it: LbItem*) {
   it->end = at;
 }
 
-// True when class c is one of the classes that start a line in LB15a.
+// true when class c is one of the classes that start a line in LB15a.
 fn lb_before_initial_quote(c: int32) -> bool {
   return c == NONE || c == BK || c == CR || c == LF || c == NL || c == OP
     || c == QU || c == QU_PI || c == QU_PF || c == GL || c == SP || c == ZW;
 }
 
-// Makes `it` the item before the next break position and updates the flags.
+// makes `it` the item before the next break position and updates the flags.
 fn lb_push(st: LbState*, it: LbItem*) {
   var pred: int32 = st->cur_cls;
   var c: int32 = it->cls;
-  if (c == ZW) { st->zw_sp = true; } else if (c != SP) { st->zw_sp = false; }
-  if (c == OP) { st->op_sp = true; } else if (c != SP) { st->op_sp = false; }
+  if (c == ZW) { st->zw_sp = true; }
+  else if (c != SP) { st->zw_sp = false; }
+  if (c == OP) { st->op_sp = true; }
+  else if (c != SP) { st->op_sp = false; }
   if (c == QU_PI) { st->pi_sp = lb_before_initial_quote(pred); }
   else if (c != SP) { st->pi_sp = false; }
-  if (c == CL || c == CP) { st->clcp_sp = true; } else if (c != SP) { st->clcp_sp = false; }
-  if (c == B2) { st->b2_sp = true; } else if (c != SP) { st->b2_sp = false; }
+  if (c == CL || c == CP) { st->clcp_sp = true; }
+  else if (c != SP) { st->clcp_sp = false; }
+  if (c == B2) { st->b2_sp = true; }
+  else if (c != SP) { st->b2_sp = false; }
   var hy: bool = c == HY || c == HH;
   st->hy_start = hy && (pred == NONE || pred == BK || pred == CR || pred == LF || pred == NL
     || pred == SP || pred == ZW || pred == CB || pred == GL);
@@ -143,9 +147,13 @@ fn lb_push(st: LbState*, it: LbItem*) {
   st->akvi = c == VI && (pred == AK || st->cur_dc || pred == AS);
   if (c == NU) { st->nu = 1; }
   else if (c == SY || c == IS) { if (st->nu != 1) { st->nu = 0; } }
-  else if (c == CL || c == CP) { if (st->nu == 1) { st->nu = 2; } else { st->nu = 0; } }
+  else if (c == CL || c == CP) {
+    if (st->nu == 1) { st->nu = 2; }
+    else { st->nu = 0; }
+  }
   else { st->nu = 0; }
-  if (c == RI) { st->ri = st->ri + 1; } else { st->ri = 0; }
+  if (c == RI) { st->ri = st->ri + 1; }
+  else { st->ri = 0; }
   st->pred_ok = pred == NONE || !st->cur_ea;
   st->cur_cls = c;
   st->cur_ea = it->ea;
@@ -154,10 +162,8 @@ fn lb_push(st: LbState*, it: LbItem*) {
   st->cur_zwj = it->zwj;
 }
 
-// The break status between the item in `st` and the next item `nx`.
-// a1c and a2c are the classes of the two items after nx (NONE at the end of
-// the text) and a1ea tells whether the first of them is East Asian. They are
-// only filled in when a rule below can ask for them.
+// the break status between the item in `st` and the next item `nx`. a1c and a2c are the classes of
+// the two items after nx and a1ea says whether the first is East Asian. filled only when needed.
 fn lb_rule(st: LbState*, nx: LbItem*, a1c: int32, a1ea: bool, a2c: int32) -> uint8 {
   var pc: int32 = st->cur_cls;
   var nc: int32 = nx->cls;
@@ -262,9 +268,8 @@ fn lb_rule(st: LbState*, nx: LbItem*, a1c: int32, a1ea: bool, a2c: int32) -> uin
   return FONT_BREAK_ALLOWED;
 }
 
-/// Finds line break opportunities in the UTF-8 text s[0..n]. Writes n + 1 bytes to out: out[i] is the status
-/// before byte i (FONT_BREAK_NO, FONT_BREAK_ALLOWED or FONT_BREAK_MANDATORY). Bytes inside a code point are NO.
-/// out[0] is NO (LB2) and out[n] is MANDATORY (LB3); an empty text gives MANDATORY at out[0].
+/// finds line break opportunities in the UTF-8 text s[0..n]. writes n + 1 bytes to out: out[i] is
+/// the status before byte i (FONT_BREAK_NO, _ALLOWED or _MANDATORY). out[n] is always MANDATORY.
 export fn font_line_breaks(s: uint8*, n: int64, out: uint8*) {
   if (n < 0) { return; }
   for i: int64 in 0..n { out[i] = FONT_BREAK_NO; }

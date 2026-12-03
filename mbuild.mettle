@@ -1,4 +1,4 @@
-// Project file for font; run `mbuild help` for commands.
+// project file for font. run `mbuild help` for commands.
 import "mbuild/api";
 
 fn project() {

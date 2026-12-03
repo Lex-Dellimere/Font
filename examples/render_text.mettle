@@ -1,4 +1,5 @@
-// render_text FONT "text" [SIZE] [WIDTH] > out.pgm: lays out a paragraph and writes a greyscale PGM image.
+// render_text FONT "text" [SIZE] [WIDTH] > out.pgm: lays out a paragraph and writes a greyscale PGM
+// image.
 
 import "std/io";
 import "std/mem";
@@ -13,14 +14,23 @@ fn arg_num(s: cstring, dflt: float32) -> float32 {
 }
 
 fn main(argc: int32, argv: cstring*) -> int32 {
-  if (argc < 3) { println("usage: render_text FONT TEXT [SIZE] [WIDTH] > out.pgm"); return 2; }
+  if (argc < 3) {
+    println("usage: render_text FONT TEXT [SIZE] [WIDTH] > out.pgm");
+    return 2;
+  }
   var fp: cstring = fopen(argv[1], "rb");
-  if (fp == 0) { println("cannot open font"); return 1; }
+  if (fp == 0) {
+    println("cannot open font");
+    return 1;
+  }
   var data: uint8* = (uint8*)malloc(64 << 20);
   var n: int64 = fread((cstring)data, 1, 64 << 20, fp);
   fclose(fp);
   var f: FontFace;
-  if (font_init(&f, data, n, 0) != FONT_OK) { println("not a font"); return 1; }
+  if (font_init(&f, data, n, 0) != FONT_OK) {
+    println("not a font");
+    return 1;
+  }
 
   var o: FontLayoutOpts;
   o.size = 24.0;
@@ -43,7 +53,9 @@ fn main(argc: int32, argv: cstring*) -> int32 {
     var py: float32 = g.y + 10.0;
     var ix: int32 = (int32)px;
     var iy: int32 = (int32)py;
-    if (!font_glyph_bitmap_scaled(&f, g.id, s, s, px - (float32)ix, py - (float32)iy, &b)) { continue; }
+    if (!font_glyph_bitmap_scaled(&f, g.id, s, s, px - (float32)ix, py - (float32)iy, &b)) {
+      continue;
+    }
     for y in 0..b.h {
       for x in 0..b.w {
         var dx: int64 = (int64)(ix + b.x + x);

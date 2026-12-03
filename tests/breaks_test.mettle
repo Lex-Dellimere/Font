@@ -1,4 +1,4 @@
-// Line breaking: LineBreakTest.txt, hand-written cases and fuzzing.
+// line breaking: LineBreakTest.txt, hand-written cases and fuzzing.
 import "font/text/breaks";
 import "font/core/utf8";
 import "tutil";
@@ -9,7 +9,10 @@ const NO: uint8 = FONT_BREAK_NO;
 const OK: uint8 = FONT_BREAK_ALLOWED;
 const MAND: uint8 = FONT_BREAK_MANDATORY;
 
-struct S { p: uint8*; n: int64; }
+struct S {
+  p: uint8*;
+  n: int64;
+}
 fn bs(xs: int32[..]) -> S {
   var r: S;
   r.p = (uint8*)malloc((int64)xs.length + 1);
@@ -29,7 +32,7 @@ fn hex_value(c: uint8) -> int32 {
   return -1;
 }
 
-// Checks one LineBreakTest.txt line ("x 0041 x 0020 / 0042 / # ..."): x is no break, / is a break.
+// checks one LineBreakTest.txt line ("x 0041 x 0020 / 0042 / # ..."): x is no break, / is a break.
 fn check_line(p: uint8*, ls: int64, le: int64, text: uint8*, want: uint8*, got: uint8*) -> bool {
   var len: int64 = 0;
   var acc: uint32 = 0;
@@ -40,7 +43,10 @@ fn check_line(p: uint8*, ls: int64, le: int64, text: uint8*, want: uint8*, got: 
   while (j <= le) {
     var c: uint8 = (uint8)32;
     if (j < le) { c = p[j]; }
-    if (c == (uint8)35 || c == (uint8)9) { c = (uint8)32; j = le; }
+    if (c == (uint8)35 || c == (uint8)9) {
+      c = (uint8)32;
+      j = le;
+    }
     var hv: int32 = hex_value(c);
     if (hv >= 0) {
       acc = (acc << 4) | (uint32)hv;
@@ -57,8 +63,16 @@ fn check_line(p: uint8*, ls: int64, le: int64, text: uint8*, want: uint8*, got: 
       have = false;
     }
     if (c == (uint8)0xC3 && j + 1 < le) {
-      if (p[j + 1] == (uint8)0x97) { mark = 0; j = j + 2; continue; }
-      if (p[j + 1] == (uint8)0xB7) { mark = 1; j = j + 2; continue; }
+      if (p[j + 1] == (uint8)0x97) {
+        mark = 0;
+        j = j + 2;
+        continue;
+      }
+      if (p[j + 1] == (uint8)0xB7) {
+        mark = 1;
+        j = j + 2;
+        continue;
+      }
     }
     j = j + 1;
   }
@@ -107,7 +121,10 @@ fn run_official() {
   println("LineBreakTest.txt: {total - bad} of {total} lines pass");
   t_ok("LineBreakTest has lines", total > 19000);
   t_eq("LineBreakTest failures", bad, 0);
-  free(text); free(want); free(got); free(p);
+  free(text);
+  free(want);
+  free(got);
+  free(p);
 }
 
 fn run_cases() {
@@ -135,7 +152,7 @@ fn run_cases() {
   breaks_of(e2, &out[0]);
   t_eq("2-byte middle", (int64)out[2], (int64)NO);
   t_eq("2-byte after space", (int64)out[4], (int64)OK);
-  // A bad byte acts as U+FFFD (AI -> AL), so letters stay together.
+  // a bad byte acts as U+FFFD (AI -> AL), so letters stay together.
   var badb: S = bs(97, 255, 98);
   breaks_of(badb, &out[0]);
   t_eq("bad byte 1", (int64)out[1], (int64)NO);
@@ -165,7 +182,7 @@ fn check_invariants(name: string, p: uint8*, n: int64, out: uint8*) {
   t_ok("{name} guard", guard);
   t_ok("{name} end", out[n] == MAND);
   if (n > 0) { t_ok("{name} start", out[0] == NO); }
-  // Only the first byte of a code point may carry a break.
+  // only the first byte of a code point may carry a break.
   var i: int64 = 0;
   var used: int64 = 0;
   var clean: bool = true;

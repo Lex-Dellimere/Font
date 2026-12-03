@@ -1,4 +1,4 @@
-// Re-exports every module; exported names start with font_, Font or FONT_.
+// re-exports every module. exported names start with font_, Font or FONT_.
 
 import "font/core/vec";
 import "font/core/utf8";

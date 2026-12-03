@@ -13,44 +13,75 @@ export const FONT_ATLAS_COVERAGE: int32 = 0;   // anti-aliased coverage, 1 byte
 export const FONT_ATLAS_SDF: int32 = 1;        // signed distance, 1 byte
 export const FONT_ATLAS_MSDF: int32 = 2;       // multi-channel distance, 3 bytes
 
-/// Where a glyph sits in the atlas. Draw the w x h rectangle at
+/// where a glyph sits in the atlas. draw the w x h rectangle at
 /// (pen_x + bx, baseline_y + by), sampling texture rect (u0, v0)-(u1, v1).
 export struct FontAtlasGlyph {
-  x: int32; y: int32; w: int32; h: int32;   // atlas pixels
-  bx: int32; by: int32;                     // offset from the pen, y down
-  u0: float32; v0: float32; u1: float32; v1: float32;
+  // atlas pixels
+  x: int32;
+  y: int32;
+  w: int32;
+  h: int32;
+  // offset from the pen, y down
+  bx: int32;
+  by: int32;
+  u0: float32;
+  v0: float32;
+  u1: float32;
+  v1: float32;
 }
 
-struct Node { x: int32; y: int32; w: int32; }
-struct Slot { key: uint64; used: bool; g: FontAtlasGlyph; f: FontFace*; glyph: int32; size: int32; sub: int32; kind: int32; }
+struct Node {
+  x: int32;
+  y: int32;
+  w: int32;
+}
+struct Slot {
+  key: uint64;
+  used: bool;
+  g: FontAtlasGlyph;
+  f: FontFace*;
+  glyph: int32;
+  size: int32;
+  sub: int32;
+  kind: int32;
+}
 
 export struct FontAtlas {
-  w: int32; h: int32; max_h: int32;
+  w: int32;
+  h: int32;
+  max_h: int32;
   ch: int32;                 // bytes per pixel: 1, or 3 for MSDF atlases
   pixels: uint8*;
   nodes: FontVec<Node>;
   slots: FontVec<Slot>;      // open-addressed cache, size a power of two
   count: int64;
   spread: float32;           // SDF/MSDF range in pixels
-  // Area changed since font_atlas_clean, to upload to the GPU.
-  dirty_x0: int32; dirty_y0: int32; dirty_x1: int32; dirty_y1: int32;
-  resized: bool;             // the texture grew; upload all of it
+  // area changed since font_atlas_clean, to upload to the GPU.
+  dirty_x0: int32;
+  dirty_y0: int32;
+  dirty_x1: int32;
+  dirty_y1: int32;
+  resized: bool;             // the texture grew. upload all of it
 }
 
 fn reset_nodes(a: FontAtlas*) {
   a->nodes.len = 0;
   var n: Node;
-  n.x = 0; n.y = 0; n.w = a->w;
+  n.x = 0;
+  n.y = 0;
+  n.w = a->w;
   font_vec_push<Node>(&a->nodes, n);
 }
 
-/// Sets up an empty w x h atlas that may grow to max_h rows. `ch` is 1 for coverage and SDF, 3 for MSDF.
-/// Returns false when out of memory.
+/// sets up an empty w x h atlas that may grow to max_h rows. `ch` is 1 for coverage and SDF, 3 for
+/// MSDF. returns false when out of memory.
 export fn font_atlas_init(a: FontAtlas*, w: int32, h: int32, max_h: int32, ch: int32) -> bool {
   var zero: FontAtlas;
   *a = zero;
   if (w <= 0 || h <= 0 || (ch != 1 && ch != 3)) { return false; }
-  a->w = w; a->h = h; a->max_h = max_h;
+  a->w = w;
+  a->h = h;
+  a->max_h = max_h;
   if (a->max_h < h) { a->max_h = h; }
   a->ch = ch;
   a->spread = 4.0;
@@ -61,7 +92,10 @@ export fn font_atlas_init(a: FontAtlas*, w: int32, h: int32, max_h: int32, ch: i
   if (a->slots.data == 0) { return false; }
   a->slots.len = 256;
   a->slots.cap = 256;
-  a->dirty_x0 = w; a->dirty_y0 = h; a->dirty_x1 = 0; a->dirty_y1 = 0;
+  a->dirty_x0 = w;
+  a->dirty_y0 = h;
+  a->dirty_x1 = 0;
+  a->dirty_y1 = 0;
   return true;
 }
 
@@ -72,21 +106,27 @@ export fn font_atlas_free(a: FontAtlas*) {
   font_vec_free<Slot>(&a->slots);
 }
 
-/// Forgets every glyph and clears the pixels (the size stays).
+/// forgets every glyph and clears the pixels (the size stays).
 export fn font_atlas_clear(a: FontAtlas*) {
   mem_zero(a->pixels, (int64)a->w * (int64)a->h * (int64)a->ch);
   reset_nodes(a);
   for i: int64 in 0..a->slots.len { a->slots.data[i].used = false; }
   a->count = 0;
-  a->dirty_x0 = 0; a->dirty_y0 = 0; a->dirty_x1 = a->w; a->dirty_y1 = a->h;
+  a->dirty_x0 = 0;
+  a->dirty_y0 = 0;
+  a->dirty_x1 = a->w;
+  a->dirty_y1 = a->h;
 }
 
 export fn font_atlas_clean(a: FontAtlas*) {
-  a->dirty_x0 = a->w; a->dirty_y0 = a->h; a->dirty_x1 = 0; a->dirty_y1 = 0;
+  a->dirty_x0 = a->w;
+  a->dirty_y0 = a->h;
+  a->dirty_x1 = 0;
+  a->dirty_y1 = 0;
   a->resized = false;
 }
 
-// Lowest y at which a rectangle of width w fits starting at node i, or -1.
+// lowest y at which a rectangle of width w fits starting at node i, or -1.
 fn fit(a: FontAtlas*, i: int64, w: int32) -> int32 {
   var x: int32 = a->nodes.data[i].x;
   if (x + w > a->w) { return -1; }
@@ -102,7 +142,7 @@ fn fit(a: FontAtlas*, i: int64, w: int32) -> int32 {
   return y;
 }
 
-// Finds room for w x h; writes the position. False when it does not fit.
+// finds room for w x h. writes the position. false when it does not fit.
 fn pack(a: FontAtlas*, w: int32, h: int32, ox: int32*, oy: int32*) -> bool {
   var best: int64 = -1;
   var by: int32 = 0;
@@ -111,16 +151,23 @@ fn pack(a: FontAtlas*, w: int32, h: int32, ox: int32*, oy: int32*) -> bool {
     var y: int32 = fit(a, i, w);
     if (y < 0 || y + h > a->h) { continue; }
     if (best < 0 || y < by || (y == by && a->nodes.data[i].w < bw)) {
-      best = i; by = y; bw = a->nodes.data[i].w;
+      best = i;
+      by = y;
+      bw = a->nodes.data[i].w;
     }
   }
   if (best < 0) { return false; }
   var x: int32 = a->nodes.data[best].x;
   var n: Node;
-  n.x = x; n.y = by + h; n.w = w;
+  n.x = x;
+  n.y = by + h;
+  n.w = w;
   if (!font_vec_push<Node>(&a->nodes, n)) { return false; }
   var i: int64 = a->nodes.len - 1;
-  while (i > best) { a->nodes.data[i] = a->nodes.data[i - 1]; i = i - 1; }
+  while (i > best) {
+    a->nodes.data[i] = a->nodes.data[i - 1];
+    i = i - 1;
+  }
   a->nodes.data[best] = n;
   i = best + 1;
   while (i < a->nodes.len) {
@@ -160,7 +207,7 @@ fn grow(a: FontAtlas*) -> bool {
   a->pixels = np;
   a->h = nh;
   a->resized = true;
-  // Texture coordinates of cached glyphs change with the height.
+  // texture coordinates of cached glyphs change with the height.
   for i: int64 in 0..a->slots.len {
     var s: Slot* = &a->slots.data[i];
     if (s->used) {
@@ -182,12 +229,23 @@ fn hash_key(f: FontFace*, g: int32, size: int32, sub: int32, kind: int32) -> uin
   return h ^ (h >> 29);
 }
 
-fn find(a: FontAtlas*, key: uint64, f: FontFace*, g: int32, size: int32, sub: int32, kind: int32) -> int64 {
+fn find(
+  a: FontAtlas*,
+  key: uint64,
+  f: FontFace*,
+  g: int32,
+  size: int32,
+  sub: int32,
+  kind: int32
+) -> int64 {
   var mask: int64 = a->slots.len - 1;
   var i: int64 = (int64)(key & (uint64)mask);
   while (a->slots.data[i].used) {
     var s: Slot* = &a->slots.data[i];
-    if (s->key == key && s->f == f && s->glyph == g && s->size == size && s->sub == sub && s->kind == kind) { return i; }
+    if (s->key == key && s->f == f && s->glyph == g && s->size == size && s->sub == sub &&
+        s->kind == kind) {
+      return i;
+    }
     i = (i + 1) & mask;
   }
   return -1 - i;   // free slot, encoded
@@ -203,7 +261,8 @@ fn rehash(a: FontAtlas*) -> bool {
   a->slots.cap = oldn * 2;
   for i: int64 in 0..oldn {
     if (!old[i].used) { continue; }
-    var r: int64 = find(a, old[i].key, old[i].f, old[i].glyph, old[i].size, old[i].sub, old[i].kind);
+    var r: int64 =
+        find(a, old[i].key, old[i].f, old[i].glyph, old[i].size, old[i].sub, old[i].kind);
     var at: int64 = -1 - r;
     a->slots.data[at] = old[i];
   }
@@ -211,10 +270,16 @@ fn rehash(a: FontAtlas*) -> bool {
   return true;
 }
 
-/// Glyph g of face f at `px` pixels per em, drawn and packed on first use. `sub` (0..3) shifts it by sub/4 pixel;
-/// `kind` is FONT_ATLAS_*. Returns null on bad input or when the atlas is full (it doubles up to max_h first).
-/// The pointer is valid until the next call; f must not move while its glyphs are cached.
-export fn font_atlas_glyph(a: FontAtlas*, f: FontFace*, g: int32, px: float32, sub: int32, kind: int32) -> FontAtlasGlyph* {
+/// glyph g of face f at `px` pixels per em, packed on first use. `sub` (0..3) shifts it by sub/4
+/// pixel. `kind` is FONT_ATLAS_*. returns null on bad input or a full atlas. valid to next call.
+export fn font_atlas_glyph(
+  a: FontAtlas*,
+  f: FontFace*,
+  g: int32,
+  px: float32,
+  sub: int32,
+  kind: int32
+) -> FontAtlasGlyph* {
   if (a->pixels == 0 || px <= 0.0 || px > 2048.0) { return (FontAtlasGlyph*)0; }
   if ((kind == FONT_ATLAS_MSDF) != (a->ch == 3)) { return (FontAtlasGlyph*)0; }
   var size: int32 = (int32)(px * 64.0 + 0.5);   // 1/64 pixel steps
@@ -226,24 +291,42 @@ export fn font_atlas_glyph(a: FontAtlas*, f: FontFace*, g: int32, px: float32, s
   var p: FontPath;
   var s: float32 = px / (float32)f->upem;
   var ok: bool = font_glyph_path(f, g, &p);
-  b.w = 0; b.h = 0; b.x = 0; b.y = 0; b.data = (uint8*)0;
+  b.w = 0;
+  b.h = 0;
+  b.x = 0;
+  b.y = 0;
+  b.data = (uint8*)0;
   if (ok && p.cmds.len > 0) {
-    if (kind == FONT_ATLAS_SDF) { ok = font_path_sdf(&p, s, s, (float32)sb * 0.25, 0.0, a->spread, &b); }
-    else if (kind == FONT_ATLAS_MSDF) { ok = font_path_msdf(&p, s, s, (float32)sb * 0.25, 0.0, a->spread, &b); }
+    if (kind == FONT_ATLAS_SDF) {
+      ok = font_path_sdf(&p, s, s, (float32)sb * 0.25, 0.0, a->spread, &b);
+    }
+    else if (kind == FONT_ATLAS_MSDF) {
+      ok = font_path_msdf(&p, s, s, (float32)sb * 0.25, 0.0, a->spread, &b);
+    }
     else { ok = font_path_bitmap(&p, s, s, (float32)sb * 0.25, 0.0, &b); }
   }
   font_path_free(&p);
-  if (!ok) { font_bitmap_free(&b); return (FontAtlasGlyph*)0; }
+  if (!ok) {
+    font_bitmap_free(&b);
+    return (FontAtlasGlyph*)0;
+  }
   var e: FontAtlasGlyph;
-  e.bx = b.x; e.by = b.y; e.w = b.w; e.h = b.h;
+  e.bx = b.x;
+  e.by = b.y;
+  e.w = b.w;
+  e.h = b.h;
   if (b.w > 0 && b.h > 0) {
-    // One pixel of gap so bilinear filtering never reads a neighbour.
+    // one pixel of gap so bilinear filtering never reads a neighbour.
     var x: int32 = 0;
     var y: int32 = 0;
     while (!pack(a, b.w + 1, b.h + 1, &x, &y)) {
-      if (!grow(a)) { font_bitmap_free(&b); return (FontAtlasGlyph*)0; }
+      if (!grow(a)) {
+        font_bitmap_free(&b);
+        return (FontAtlasGlyph*)0;
+      }
     }
-    e.x = x; e.y = y;
+    e.x = x;
+    e.y = y;
     var ch: int64 = (int64)a->ch;
     for row in 0..b.h {
       var dst: uint8* = a->pixels + ((int64)(y + row) * (int64)a->w + (int64)x) * ch;
@@ -267,7 +350,12 @@ export fn font_atlas_glyph(a: FontAtlas*, f: FontFace*, g: int32, px: float32, s
   var at: int64 = -1 - r;
   var slot: Slot* = a->slots.data + at;
   slot->used = true;
-  slot->key = key; slot->f = f; slot->glyph = g; slot->size = size; slot->sub = sb; slot->kind = kind;
+  slot->key = key;
+  slot->f = f;
+  slot->glyph = g;
+  slot->size = size;
+  slot->sub = sb;
+  slot->kind = kind;
   slot->g = e;
   a->count = a->count + 1;
   return &slot->g;

@@ -1,4 +1,4 @@
-// Opening real fonts; values checked against fontTools.
+// opening real fonts. values checked against fontTools.
 import "font/font";
 import "tutil";
 import "std/io";
@@ -20,6 +20,7 @@ fn main() -> int32 {
   println("cmds {p.cmds.len} pts {p.pts.len / 2}");
   var buf: uint8[256];
   font_name(&f, FONT_NAME_FULL, &buf[0], 256);
-  print_cstr((cstring)&buf[0]); println("");
+  print_cstr((cstring)&buf[0]);
+  println("");
   return t_done("sfnt");
 }

@@ -6,7 +6,6 @@ import "tutil";
 import "std/io";
 import "std/mem";
 
-
 const MAX_COL: int64 = 128;
 
 struct Cols {
@@ -28,7 +27,7 @@ fn equals_col(v: FontVec<uint32>*, c: Cols*, col: int64) -> bool {
   return true;
 }
 
-// The checks of the file header as (form, input column, expected column); columns count from 0.
+// the checks of the file header as (form, input column, expected column). columns count from 0.
 fn want_col(k: int64) -> int64 {
   if (k == 0 || k == 1 || k == 2) { return 1; }
   if (k == 3 || k == 4) { return 3; }
@@ -105,7 +104,8 @@ fn run_official(seen: uint8*) {
       total = total + 1;
       var ok: bool = parse_line(p, i, le, &c);
       var fails: int64 = 0;
-      if (ok) { fails = check_line(&c, &v); } else { fails = 1; }
+      if (ok) { fails = check_line(&c, &v); }
+      else { fails = 1; }
       if (part == 1 && ok && c.len[0] == 1) { seen[c.cp[0]] = (uint8)1; }
       if (fails > 0) {
         bad = bad + 1;
@@ -128,7 +128,7 @@ fn run_official(seen: uint8*) {
   free((rawptr)p);
 }
 
-// Every assigned code point that Part 1 does not list must be unchanged.
+// every assigned code point that Part 1 does not list must be unchanged.
 fn run_unlisted(seen: uint8*) {
   var v: FontVec<uint32>;
   var bad: int64 = 0;
@@ -151,7 +151,6 @@ fn run_unlisted(seen: uint8*) {
   font_vec_free<uint32>(&v);
 }
 
-
 fn gc_is(cp: uint32, want: uint8) -> int64 {
   if (font_ucd_gc(cp) == want) { return 0; }
   println("gc of U+{cp} is {(int64)font_ucd_gc(cp)}, want {(int64)want}");
@@ -170,7 +169,8 @@ fn run_properties() {
   bad = bad + gc_is(0xA9, FONT_GC_So) + gc_is(32, FONT_GC_Zs) + gc_is(0x2028, FONT_GC_Zl);
   bad = bad + gc_is(0x2029, FONT_GC_Zp) + gc_is(10, FONT_GC_Cc) + gc_is(0xAD, FONT_GC_Cf);
   bad = bad + gc_is(0xD800, FONT_GC_Cs) + gc_is(0xE000, FONT_GC_Co) + gc_is(0x378, FONT_GC_Cn);
-  bad = bad + gc_is(0x110000, FONT_GC_Cn) + gc_is(0xFFFFFFFF, FONT_GC_Cn) + gc_is(0xAC00, FONT_GC_Lo);
+  bad = bad + gc_is(0x110000, FONT_GC_Cn) + gc_is(0xFFFFFFFF, FONT_GC_Cn) +
+      gc_is(0xAC00, FONT_GC_Lo);
   bad = bad + gc_is(0x10FFFD, FONT_GC_Co);
   t_eq("general category spot checks", bad, 0);
   t_eq("gc codes are distinct and in range", (int64)FONT_GC_Co, 29);
@@ -249,7 +249,6 @@ fn run_properties() {
   t_ok("some exclusions exist", excluded > 50 && excluded < 2000);
 }
 
-
 const POOL: uint32[44] = [
   0x41, 0x61, 0x44, 0x300, 0x301, 0x308, 0x323, 0x327, 0x328, 0x31B, 0x345, 0x5B0, 0x5B4, 0x93C,
   0x94D, 0x3099, 0x309A, 0x1100, 0x1161, 0x11A8, 0xAC00, 0xAC01, 0xD7A3, 0x1E0A, 0x1E0C, 0xC5,
@@ -263,7 +262,7 @@ fn same(a: FontVec<uint32>*, b: FontVec<uint32>*) -> bool {
   return true;
 }
 
-// True when no neighbouring marks are out of order and (NFD only) nothing left still decomposes.
+// true when no neighbouring marks are out of order and (NFD only) nothing left still decomposes.
 fn is_nfd(v: FontVec<uint32>*) -> bool {
   var a: uint32 = 0;
   var b: uint32 = 0;
@@ -298,8 +297,11 @@ fn check_text(name: string, p: uint32*, n: int64) {
   font_ucd_nfd(c.data, c.len, &d2);
   t_ok("{name} nfd(nfc)", same(&d, &d2));
   t_ok("{name} nfc not longer", c.len <= d.len);
-  font_vec_free<uint32>(&d); font_vec_free<uint32>(&c); font_vec_free<uint32>(&t);
-  font_vec_free<uint32>(&d2); font_vec_free<uint32>(&c2);
+  font_vec_free<uint32>(&d);
+  font_vec_free<uint32>(&c);
+  font_vec_free<uint32>(&t);
+  font_vec_free<uint32>(&d2);
+  font_vec_free<uint32>(&c2);
 }
 
 fn run_fuzz() {
@@ -332,7 +334,7 @@ fn run_fuzz() {
   t_eq("long marks length", d.len, n);
   t_ok("long marks ordered", is_nfd(&d));
   font_vec_free<uint32>(&d);
-// Stable: U+0300 and U+0301 both have class 230 and keep their order.
+// stable: U+0300 and U+0301 both have class 230 and keep their order.
   var pool: uint32[3] = [0x300, 0x301, 0x323];
   for i: int64 in 0..n { p[i] = pool[(int64)(t_rand() % 3)]; }
   t_ok("stable nfd", font_ucd_nfd(p, n, &d));
@@ -341,12 +343,18 @@ fn run_fuzz() {
   for i: int64 in 0..d.len {
     if (font_ucd_ccc(d.data[i]) != (uint8)230) { continue; }
     while (k < n && font_ucd_ccc(p[k]) != (uint8)230) { k = k + 1; }
-    if (k >= n || p[k] != d.data[i]) { stable = false; break; }
+    if (k >= n || p[k] != d.data[i]) {
+      stable = false;
+      break;
+    }
     k = k + 1;
   }
   t_ok("sort is stable", stable);
   font_vec_free<uint32>(&d);
-  for i: int64 in 0..n { if (i % 3 == 0) { p[i] = 0x41; } else { p[i] = marks[(int64)(t_rand() % 9)]; } }
+  for i: int64 in 0..n {
+    if (i % 3 == 0) { p[i] = 0x41; }
+    else { p[i] = marks[(int64)(t_rand() % 9)]; }
+  }
   var c: FontVec<uint32>;
   t_ok("long mixed nfc", font_ucd_nfc(p, n, &c));
   t_ok("long mixed nonempty", c.len > 0 && c.len <= n);

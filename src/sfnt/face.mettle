@@ -1,4 +1,5 @@
-// FontFace and bounds-checked byte readers (OpenType 1.9.1); the font bytes are borrowed and bad reads give 0.
+// FontFace and bounds-checked byte readers (OpenType 1.9.1), the font bytes are borrowed and bad
+// reads give 0.
 
 export const FONT_OK: int32 = 0;
 export const FONT_E_FORMAT: int32 = 1;    // not a font we understand
@@ -28,7 +29,7 @@ export const FONT_TAG_CFF: uint32 = 0x43464620;
 export const FONT_TAG_VHEA: uint32 = 0x76686561;
 export const FONT_TAG_VMTX: uint32 = 0x766D7478;
 
-// Parsed CFF data (offsets are absolute in the font bytes, 0 = absent).
+// parsed CFF data (offsets are absolute in the font bytes, 0 = absent).
 export struct FontCff {
   base: int64;          // start of the CFF table
   end: int64;           // end of the CFF table
@@ -48,34 +49,65 @@ export struct FontFace {
   dir: int64;           // offset of this face's table directory
   outline: int32;       // FONT_OUTLINE_*
 
-  head: int64; hhea: int64; maxp: int64; os2: int64; post: int64;
-  hmtx: int64; hmtx_len: int64;
-  vhea: int64; vmtx: int64; vmtx_len: int64;
-  loca: int64; loca_len: int64;
-  glyf: int64; glyf_len: int64;
-  cmap: int64; cmap_len: int64;
-  kern: int64; kern_len: int64;
-  gpos: int64; gpos_len: int64;
-  gsub: int64; gsub_len: int64;
-  gdef: int64; gdef_len: int64;
-  name: int64; name_len: int64;
-  cff_off: int64; cff_len: int64;
+  head: int64;
+  hhea: int64;
+  maxp: int64;
+  os2: int64;
+  post: int64;
+  hmtx: int64;
+  hmtx_len: int64;
+  vhea: int64;
+  vmtx: int64;
+  vmtx_len: int64;
+  loca: int64;
+  loca_len: int64;
+  glyf: int64;
+  glyf_len: int64;
+  cmap: int64;
+  cmap_len: int64;
+  kern: int64;
+  kern_len: int64;
+  gpos: int64;
+  gpos_len: int64;
+  gsub: int64;
+  gsub_len: int64;
+  gdef: int64;
+  gdef_len: int64;
+  name: int64;
+  name_len: int64;
+  cff_off: int64;
+  cff_len: int64;
 
   upem: int32;
   num_glyphs: int32;
   loc_format: int32;
-  x_min: int32; y_min: int32; x_max: int32; y_max: int32;   // head bbox, font units
+  // head bbox, font units
+  x_min: int32;
+  y_min: int32;
+  x_max: int32;
+  y_max: int32;
   num_hmetrics: int32;
   num_vmetrics: int32;
 
-  // Vertical metrics in font units. descent is negative (below the baseline).
-  ascent: int32; descent: int32; line_gap: int32;              // hhea
-  typo_ascent: int32; typo_descent: int32; typo_line_gap: int32; // OS/2
-  win_ascent: int32; win_descent: int32;                        // OS/2, both positive
+  // vertical metrics in font units. descent is negative (below the baseline).
+  // hhea
+  ascent: int32;
+  descent: int32;
+  line_gap: int32;
+  // OS/2
+  typo_ascent: int32;
+  typo_descent: int32;
+  typo_line_gap: int32;
+  // OS/2, both positive
+  win_ascent: int32;
+  win_descent: int32;
   use_typo: bool;           // OS/2 fsSelection USE_TYPO_METRICS
-  cap_height: int32; x_height: int32;
-  underline_pos: int32; underline_thick: int32;
-  strike_pos: int32; strike_thick: int32;
+  cap_height: int32;
+  x_height: int32;
+  underline_pos: int32;
+  underline_thick: int32;
+  strike_pos: int32;
+  strike_thick: int32;
   weight: int32;            // OS/2 usWeightClass (400 = regular)
   italic_angle: float32;    // post, degrees (negative leans right)
   mono: bool;               // post isFixedPitch
@@ -120,7 +152,7 @@ export fn font_f2dot14(f: FontFace*, o: int64) -> float32 {
   return (float32)font_i16(f, o) / 16384.0;
 }
 
-/// Finds a table in this face's directory. Returns its offset and writes its
+/// finds a table in this face's directory. returns its offset and writes its
 /// length, or returns 0 when the table is missing or runs past the end.
 export fn font_find_table(f: FontFace*, tag: uint32, out_len: int64*) -> int64 {
   *out_len = 0;

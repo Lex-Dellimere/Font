@@ -1,4 +1,4 @@
-// Layout: wrapping, hard breaks, alignment, measuring, hit testing.
+// layout: wrapping, hard breaks, alignment, measuring, hit testing.
 import "font/font";
 import "tutil";
 import "std/io";
@@ -8,7 +8,10 @@ import "std/math";
 fn main() -> int32 {
   var n: int64 = 0;
   var data: uint8* = t_read_file("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", &n);
-  if (data == 0) { println("skip: DejaVuSans not installed"); return t_done("layout"); }
+  if (data == 0) {
+    println("skip: DejaVuSans not installed");
+    return t_done("layout");
+  }
   var f: FontFace;
   font_init(&f, data, n, 0);
   var text: string = "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs.";
@@ -21,7 +24,9 @@ fn main() -> int32 {
   font_shape(&f, text.chars, (int64)text.length, (FontShapeOpts*)0, &b);
   var want: float32 = (float32)font_shape_width(&b) * 16.0 / (float32)f.upem;
   t_ok("width", fabs((float64)(l.width - want)) < 0.01);
-  var asc: int32 = 0; var desc: int32 = 0; var gap: int32 = 0;
+  var asc: int32 = 0;
+  var desc: int32 = 0;
+  var gap: int32 = 0;
   font_line_metrics(&f, &asc, &desc, &gap);
   var lh: float32 = (float32)(asc - desc + gap) * 16.0 / (float32)f.upem;
   t_ok("height", fabs((float64)(l.height - lh)) < 0.01);
@@ -59,7 +64,9 @@ fn main() -> int32 {
   font_layout(&f, long.chars, (int64)long.length, &o, &l);
   t_ok("long word cut", l.lines.len > 2);
   var ok: bool = true;
-  for i: int64 in 0..l.lines.len { if (l.lines.data[i].count == 0 || l.lines.data[i].width > 50.01) { ok = false; } }
+  for i: int64 in 0..l.lines.len {
+    if (l.lines.data[i].count == 0 || l.lines.data[i].width > 50.01) { ok = false; }
+  }
   t_ok("cut pieces fit", ok);
   var hard: string = "one\r\ntwo\n\nfour";
   o.max_width = 0.0;
@@ -73,14 +80,17 @@ fn main() -> int32 {
   var agree: bool = true;
   for i in 0..20 {
     var at: int64 = (int64)(i * 4);
-    var cx: float32 = 0.0; var top: float32 = 0.0; var hh: float32 = 0.0;
+    var cx: float32 = 0.0;
+    var top: float32 = 0.0;
+    var hh: float32 = 0.0;
     font_layout_caret(&l, at, &cx, &top, &hh);
     if (font_layout_hit(&l, cx + 0.1, top + 1.0) != at) { agree = false; }
   }
   t_ok("hit and caret agree", agree);
   t_eq("hit far right", font_layout_hit(&l, 10000.0, 1.0), (int64)text.length);
   t_eq("hit far left", font_layout_hit(&l, -5.0, 1.0), 0);
-  var mw: float32 = 0.0; var mh: float32 = 0.0;
+  var mw: float32 = 0.0;
+  var mh: float32 = 0.0;
   font_measure(&f, text.chars, (int64)text.length, 16.0, &mw, &mh);
   t_ok("measure", fabs((float64)(mw - want)) < 0.01);
   font_layout(&f, text.chars, 0, &o, &l);

@@ -1,4 +1,5 @@
-// Shaping equals HarfBuzz output in tests/data/shape_expected.txt (made by tools/compare_harfbuzz.py).
+// shaping equals HarfBuzz output in tests/data/shape_expected.txt (made by
+// tools/compare_harfbuzz.py).
 import "font/font";
 import "tutil";
 import "std/io";
@@ -22,7 +23,11 @@ fn lines(p: uint8*, n: int64, starts: int64*, lens: int64*, max: int64) -> int64
   var s: int64 = 0;
   for i: int64 in 0..n + 1 {
     if (i == n || p[i] == (uint8)10) {
-      if (i > s && c < max) { starts[c] = s; lens[c] = i - s; c = c + 1; }
+      if (i > s && c < max) {
+        starts[c] = s;
+        lens[c] = i - s;
+        c = c + 1;
+      }
       s = i + 1;
     }
   }
@@ -39,15 +44,20 @@ fn main() -> int32 {
   var ep: uint8* = t_read_file("tests/data/shape_expected.txt", &en);
   t_ok("test data", tp != 0 && ep != 0);
   if (tp == 0 || ep == 0) { return t_done("shape"); }
-  var ts: int64[64]; var tl: int64[64];
+  var ts: int64[64];
+  var tl: int64[64];
   var nt: int64 = lines(tp, tn, &ts[0], &tl[0], 64);
-  var es: int64[256]; var el: int64[256];
+  var es: int64[256];
+  var el: int64[256];
   var ne: int64 = lines(ep, en, &es[0], &el[0], 256);
   var b: FontBuffer;
   for fi in 0..3 {
     var n: int64 = 0;
     var data: uint8* = t_read_file(fonts[fi], &n);
-    if (data == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    if (data == 0) {
+      println("skip {fonts[fi]}: not installed");
+      continue;
+    }
     var f: FontFace;
     font_init(&f, data, n, 0);
     for e: int64 in 0..ne {
@@ -60,7 +70,10 @@ fn main() -> int32 {
       var fidx: int64 = 0;
       var tidx: int64 = 0;
       match (str_to_i64(str_slice(line, 0, t1))) { case Ok(v): { fidx = v; } case Err(x): { } }
-      match (str_to_i64(str_slice(line, t1 + 1, t2 - t1 - 1))) { case Ok(v): { tidx = v; } case Err(x): { } }
+      match (str_to_i64(str_slice(line, t1 + 1, t2 - t1 - 1))) {
+        case Ok(v): { tidx = v; }
+        case Err(x): { }
+      }
       if (fidx != (int64)fi || tidx >= nt) { continue; }
       var want: string = str_slice(line, t2 + 1, el[e] - t2 - 1);
       font_shape(&f, tp + ts[tidx], tl[tidx], (FontShapeOpts*)0, &b);

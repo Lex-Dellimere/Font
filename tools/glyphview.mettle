@@ -5,7 +5,10 @@ import "std/conv";
 import "font/font";
 
 fn main(argc: int32, argv: cstring*) -> int32 {
-  if (argc < 4) { println("usage: glyphview FILE CHAR PX"); return 2; }
+  if (argc < 4) {
+    println("usage: glyphview FILE CHAR PX");
+    return 2;
+  }
   var fp: cstring = fopen(argv[1], "rb");
   if (fp == 0) { return 1; }
   var data: uint8* = (uint8*)malloc(64 << 20);

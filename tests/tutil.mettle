@@ -1,4 +1,4 @@
-// Shared helpers for the test programs.
+// shared helpers for the test programs.
 
 import "std/io";
 import "std/mem";
@@ -24,7 +24,10 @@ export fn t_eq(name: string, got: int64, want: int64) {
 }
 
 var g_rng: uint64 = 88172645463325252;
-export fn t_seed(s: uint64) { g_rng = s; if (g_rng == 0) { g_rng = 1; } }
+export fn t_seed(s: uint64) {
+  g_rng = s;
+  if (g_rng == 0) { g_rng = 1; }
+}
 export fn t_rand() -> uint64 {
   g_rng = g_rng ^ (g_rng >> 12);
   g_rng = g_rng ^ (g_rng << 25);
@@ -41,7 +44,7 @@ export fn t_done(what: string) -> int32 {
   return 0;
 }
 
-/// Reads a whole file. Returns null (and *n = 0) when it cannot be read.
+/// reads a whole file. returns null (and *n = 0) when it cannot be read.
 export fn t_read_file(path: string, n: int64*) -> uint8* {
   *n = 0;
   var fp: cstring = fopen(cstr(path, &malloc), "rb");
@@ -50,7 +53,10 @@ export fn t_read_file(path: string, n: int64*) -> uint8* {
   var p: uint8* = (uint8*)malloc(cap);
   var len: int64 = 0;
   while (true) {
-    if (len + 65536 > cap) { cap = cap * 2; p = (uint8*)realloc(p, cap); }
+    if (len + 65536 > cap) {
+      cap = cap * 2;
+      p = (uint8*)realloc(p, cap);
+    }
     var got: int64 = fread((cstring)(p + len), 1, 65536, fp);
     len = len + got;
     if (got < 65536) { break; }

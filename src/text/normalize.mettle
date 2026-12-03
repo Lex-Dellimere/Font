@@ -1,15 +1,15 @@
-// NFD and NFC per UAX #15; values that are not Unicode scalar values pass through unchanged.
+// NFD and NFC per UAX #15. values that are not Unicode scalar values pass through unchanged.
 
 import "font/core/vec";
 import "unicode_data";
 import "std/mem";
 
-// Runs of combining marks up to this length are ordered by insertion sort;
+// runs of combining marks up to this length are ordered by insertion sort
 // longer runs use a counting sort so that hostile input stays fast.
 const SMALL_RUN: int64 = 24;
 
-// Appends the full canonical decomposition of cp. Uses a small stack instead
-// of recursion. Returns false when memory runs out.
+// appends the full canonical decomposition of cp. uses a small stack instead
+// of recursion. returns false when memory runs out.
 fn push_decomposed(cp: uint32, out: FontVec<uint32>*) -> bool {
   var stack: uint32[48];
   var sp: int64 = 0;
@@ -21,7 +21,10 @@ fn push_decomposed(cp: uint32, out: FontVec<uint32>*) -> bool {
     var a: uint32 = 0;
     var b: uint32 = 0;
     if (sp < 44 && font_ucd_decompose(c, &a, &b)) {
-      if (b != 0) { stack[sp] = b; sp = sp + 1; }
+      if (b != 0) {
+        stack[sp] = b;
+        sp = sp + 1;
+      }
       stack[sp] = a;
       sp = sp + 1;
     } else {
@@ -49,7 +52,7 @@ fn sort_run(v: uint32*, lo: int64, hi: int64) {
   var tmp: uint32* = (uint32*)malloc(len * 4);
   var count: int64[257];
   if (tmp == 0) {
-    // Out of memory: fall back to a slow but correct insertion sort.
+    // out of memory: fall back to a slow but correct insertion sort.
     for i: int64 in lo + 1..hi {
       var x: uint32 = v[i];
       var cx: uint8 = font_ucd_ccc(x);
@@ -62,7 +65,10 @@ fn sort_run(v: uint32*, lo: int64, hi: int64) {
     }
     return;
   }
-  for i: int64 in lo..hi { var k: int64 = (int64)font_ucd_ccc(v[i]); count[k + 1] = count[k + 1] + 1; }
+  for i: int64 in lo..hi {
+    var k: int64 = (int64)font_ucd_ccc(v[i]);
+    count[k + 1] = count[k + 1] + 1;
+  }
   for k in 1..257 { count[k] = count[k] + count[k - 1]; }
   for i: int64 in lo..hi {
     var k: int64 = (int64)font_ucd_ccc(v[i]);
@@ -76,7 +82,10 @@ fn sort_run(v: uint32*, lo: int64, hi: int64) {
 fn order_marks(v: uint32*, from: int64, to: int64) {
   var i: int64 = from;
   while (i < to) {
-    if (font_ucd_ccc(v[i]) == 0) { i = i + 1; continue; }
+    if (font_ucd_ccc(v[i]) == 0) {
+      i = i + 1;
+      continue;
+    }
     var j: int64 = i + 1;
     while (j < to && font_ucd_ccc(v[j]) != 0) { j = j + 1; }
     if (j - i > 1) { sort_run(v, i, j); }
@@ -84,7 +93,7 @@ fn order_marks(v: uint32*, from: int64, to: int64) {
   }
 }
 
-/// Appends the canonical decomposition (NFD) of cps[0..n] to out. Returns false
+/// appends the canonical decomposition (NFD) of cps[0..n] to out. returns false
 /// when memory runs out.
 export fn font_ucd_nfd(cps: uint32*, n: int64, out: FontVec<uint32>*) -> bool {
   var start: int64 = out->len;
@@ -95,7 +104,7 @@ export fn font_ucd_nfd(cps: uint32*, n: int64, out: FontVec<uint32>*) -> bool {
   return true;
 }
 
-/// Appends the canonical composition (NFC) of cps[0..n] to out. Returns false
+/// appends the canonical composition (NFC) of cps[0..n] to out. returns false
 /// when memory runs out.
 export fn font_ucd_nfc(cps: uint32*, n: int64, out: FontVec<uint32>*) -> bool {
   var start: int64 = out->len;
@@ -119,7 +128,10 @@ export fn font_ucd_nfc(cps: uint32*, n: int64, out: FontVec<uint32>*) -> bool {
         }
       }
     }
-    if (cc == 0) { starter = w; last = 0; } else { last = cc; }
+    if (cc == 0) {
+      starter = w;
+      last = 0;
+    } else { last = cc; }
     v[w] = c;
     w = w + 1;
   }

@@ -1,4 +1,4 @@
-// GPOS lookup types 1 to 9 (OpenType GPOS); device tables and variation data are skipped.
+// GPOS lookup types 1 to 9 (OpenType GPOS). device tables and variation data are skipped.
 
 import "font/core/vec";
 import "font/sfnt/face";
@@ -8,16 +8,31 @@ import "otl";
 fn vr_size(fmt: uint32) -> int64 {
   var n: int64 = 0;
   var v: uint32 = fmt & 0xFF;
-  while (v != 0) { n = n + (int64)(v & 1); v = v >> 1; }
+  while (v != 0) {
+    n = n + (int64)(v & 1);
+    v = v >> 1;
+  }
   return n * 2;
 }
 
 fn vr_apply(f: FontFace*, fmt: uint32, p: int64, x: FontGlyph*) {
   var q: int64 = p;
-  if ((fmt & 1) != 0) { x->x_off = x->x_off + font_i16(f, q); q = q + 2; }
-  if ((fmt & 2) != 0) { x->y_off = x->y_off + font_i16(f, q); q = q + 2; }
-  if ((fmt & 4) != 0) { x->x_adv = x->x_adv + font_i16(f, q); q = q + 2; }
-  if ((fmt & 8) != 0) { x->y_adv = x->y_adv + font_i16(f, q); q = q + 2; }
+  if ((fmt & 1) != 0) {
+    x->x_off = x->x_off + font_i16(f, q);
+    q = q + 2;
+  }
+  if ((fmt & 2) != 0) {
+    x->y_off = x->y_off + font_i16(f, q);
+    q = q + 2;
+  }
+  if ((fmt & 4) != 0) {
+    x->x_adv = x->x_adv + font_i16(f, q);
+    q = q + 2;
+  }
+  if ((fmt & 8) != 0) {
+    x->y_adv = x->y_adv + font_i16(f, q);
+    q = q + 2;
+  }
 }
 
 fn anchor(f: FontFace*, a: int64, x: int32*, y: int32*) -> bool {
@@ -29,12 +44,22 @@ fn anchor(f: FontFace*, a: int64, x: int32*, y: int32*) -> bool {
   return true;
 }
 
-// Attaches mark i to glyph j: mark anchor (from markArray) meets base anchor.
-fn attach_mark(c: OtlCtx*, i: int64, j: int64, mark_array: int64, mark_idx: int32, base_anchor: int64) -> int64 {
+// attaches mark i to glyph j: mark anchor (from markArray) meets base anchor.
+fn attach_mark(
+  c: OtlCtx*,
+  i: int64,
+  j: int64,
+  mark_array: int64,
+  mark_idx: int32,
+  base_anchor: int64
+) -> int64 {
   var f: FontFace* = c->f;
   var mr: int64 = mark_array + 2 + (int64)mark_idx * 4;
   var ma: int64 = otl_off16(f, mark_array, mr + 2);
-  var mx: int32 = 0; var my: int32 = 0; var bx: int32 = 0; var by: int32 = 0;
+  var mx: int32 = 0;
+  var my: int32 = 0;
+  var bx: int32 = 0;
+  var by: int32 = 0;
   if (!anchor(f, ma, &mx, &my) || !anchor(f, base_anchor, &bx, &by)) { return -1; }
   var m: FontGlyph* = &c->buf->g.data[i];
   m->x_off = bx - mx;
@@ -52,7 +77,10 @@ fn pos_single(c: OtlCtx*, st: int64, i: int64) -> int64 {
   if (cov < 0) { return -1; }
   var fmt: uint32 = font_u16(f, st);
   var vf: uint32 = font_u16(f, st + 4);
-  if (fmt == 1) { vr_apply(f, vf, st + 6, &b->g.data[i]); return i + 1; }
+  if (fmt == 1) {
+    vr_apply(f, vf, st + 6, &b->g.data[i]);
+    return i + 1;
+  }
   if (fmt == 2) {
     if ((int64)cov >= (int64)font_u16(f, st + 6)) { return -1; }
     vr_apply(f, vf, st + 8 + (int64)cov * vr_size(vf), &b->g.data[i]);
@@ -87,7 +115,8 @@ fn pos_pair(c: OtlCtx*, st: int64, i: int64) -> int64 {
       var mid: int64 = (lo + hi) / 2;
       var r: int64 = ps + 2 + mid * rs;
       var sg: uint32 = font_u16(f, r);
-      if ((uint32)g2 < sg) { hi = mid - 1; } else if ((uint32)g2 > sg) { lo = mid + 1; }
+      if ((uint32)g2 < sg) { hi = mid - 1; }
+      else if ((uint32)g2 > sg) { lo = mid + 1; }
       else {
         vr_apply(f, vf1, r + 2, &b->g.data[i]);
         vr_apply(f, vf2, r + 2 + s1, &b->g.data[j]);
@@ -128,7 +157,10 @@ fn pos_cursive(c: OtlCtx*, st: int64, i: int64) -> int64 {
   if ((int64)covi >= n || (int64)covj >= n) { return -1; }
   var exit_a: int64 = otl_off16(f, st, st + 6 + (int64)covi * 4 + 2);
   var entry_a: int64 = otl_off16(f, st, st + 6 + (int64)covj * 4);
-  var ex: int32 = 0; var ey: int32 = 0; var nx: int32 = 0; var ny: int32 = 0;
+  var ex: int32 = 0;
+  var ey: int32 = 0;
+  var nx: int32 = 0;
+  var ny: int32 = 0;
   if (!anchor(f, exit_a, &ex, &ey) || !anchor(f, entry_a, &nx, &ny)) { return -1; }
   var a: FontGlyph* = &b->g.data[i];
   var z: FontGlyph* = &b->g.data[j];
@@ -136,7 +168,7 @@ fn pos_cursive(c: OtlCtx*, st: int64, i: int64) -> int64 {
   var d: int32 = nx + z->x_off;
   z->x_adv = z->x_adv - d;
   z->x_off = z->x_off - d;
-  // The second glyph hangs from the first vertically.
+  // the second glyph hangs from the first vertically.
   z->y_off = ey - ny;
   z->attach = (int32)i;
   z->atype = (uint8)2;
@@ -149,16 +181,21 @@ fn pos_mark_base(c: OtlCtx*, st: int64, i: int64) -> int64 {
   var g: int32 = b->g.data[i].id;
   var mi: int32 = otl_coverage(f, otl_off16(f, st, st + 2), g);
   if (mi < 0) { return -1; }
-  // The base is the closest earlier glyph that is not a mark.
+  // the base is the closest earlier glyph that is not a mark.
   var j: int64 = i - 1;
-  while (j >= 0 && (b->g.data[j].cls == (uint8)3 || (b->g.data[j].uflags & FONT_UF_IGNORABLE) != (uint8)0)) { j = j - 1; }
+  while (j >= 0 && (b->g.data[j].cls == (uint8)3 ||
+      (b->g.data[j].uflags & FONT_UF_IGNORABLE) != (uint8)0)) {
+    j = j - 1;
+  }
   if (j < 0) { return -1; }
   var bi: int32 = otl_coverage(f, otl_off16(f, st, st + 4), b->g.data[j].id);
   if (bi < 0) { return -1; }
   var ncls: int64 = (int64)font_u16(f, st + 6);
   var marks: int64 = otl_off16(f, st, st + 8);
   var bases: int64 = otl_off16(f, st, st + 10);
-  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)bi >= (int64)font_u16(f, bases)) { return -1; }
+  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)bi >= (int64)font_u16(f, bases)) {
+    return -1;
+  }
   var mc: int64 = (int64)font_u16(f, marks + 2 + (int64)mi * 4);
   if (mc >= ncls) { return -1; }
   var ba: int64 = otl_off16(f, bases, bases + 2 + ((int64)bi * ncls + mc) * 2);
@@ -172,21 +209,26 @@ fn pos_mark_lig(c: OtlCtx*, st: int64, i: int64) -> int64 {
   var mi: int32 = otl_coverage(f, otl_off16(f, st, st + 2), g);
   if (mi < 0) { return -1; }
   var j: int64 = i - 1;
-  while (j >= 0 && (b->g.data[j].cls == (uint8)3 || (b->g.data[j].uflags & FONT_UF_IGNORABLE) != (uint8)0)) { j = j - 1; }
+  while (j >= 0 && (b->g.data[j].cls == (uint8)3 ||
+      (b->g.data[j].uflags & FONT_UF_IGNORABLE) != (uint8)0)) {
+    j = j - 1;
+  }
   if (j < 0) { return -1; }
   var li: int32 = otl_coverage(f, otl_off16(f, st, st + 4), b->g.data[j].id);
   if (li < 0) { return -1; }
   var ncls: int64 = (int64)font_u16(f, st + 6);
   var marks: int64 = otl_off16(f, st, st + 8);
   var ligs: int64 = otl_off16(f, st, st + 10);
-  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)li >= (int64)font_u16(f, ligs)) { return -1; }
+  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)li >= (int64)font_u16(f, ligs)) {
+    return -1;
+  }
   var mc: int64 = (int64)font_u16(f, marks + 2 + (int64)mi * 4);
   if (mc >= ncls) { return -1; }
   var la: int64 = otl_off16(f, ligs, ligs + 2 + (int64)li * 2);
   if (la == 0) { return -1; }
   var ncomp: int64 = (int64)font_u16(f, la);
   if (ncomp == 0) { return -1; }
-  // Use the component the mark followed when we know it, else the last.
+  // use the component the mark followed when we know it, else the last.
   var comp: int64 = ncomp - 1;
   var m: FontGlyph* = &b->g.data[i];
   if (m->lig_id != (uint8)0 && m->lig_id == b->g.data[j].lig_id && m->lig_comp > (uint8)0) {
@@ -210,7 +252,9 @@ fn pos_mark_mark(c: OtlCtx*, st: int64, i: int64) -> int64 {
   var ncls: int64 = (int64)font_u16(f, st + 6);
   var marks: int64 = otl_off16(f, st, st + 8);
   var bases: int64 = otl_off16(f, st, st + 10);
-  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)bi >= (int64)font_u16(f, bases)) { return -1; }
+  if ((int64)mi >= (int64)font_u16(f, marks) || (int64)bi >= (int64)font_u16(f, bases)) {
+    return -1;
+  }
   var mc: int64 = (int64)font_u16(f, marks + 2 + (int64)mi * 4);
   if (mc >= ncls) { return -1; }
   var ba: int64 = otl_off16(f, bases, bases + 2 + ((int64)bi * ncls + mc) * 2);
@@ -279,7 +323,7 @@ fn apply_context(c: OtlCtx*, st: int64, chain: bool, i: int64) -> int64 {
   return r.last + 1;
 }
 
-/// Applies the given GPOS lookups (in order) to the whole buffer. Glyph
+/// applies the given GPOS lookups (in order) to the whole buffer. glyph
 /// advances must already be set.
 export fn font_gpos_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32>*) {
   if (f->gpos == 0) { return; }
@@ -300,9 +344,13 @@ export fn font_gpos_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32
     var i: int64 = 0;
     while (i < buf->g.len) {
       c.work = c.work - 1;
-      if (c.work < 0) { font_vec_free<int64>(&c.pos); return; }
+      if (c.work < 0) {
+        font_vec_free<int64>(&c.pos);
+        return;
+      }
       var next: int64 = -1;
-      if (otl_digest_may(&dg, buf->g.data[i].id) && !otl_skip(f, &buf->g.data[i], c.flag, c.markset)) {
+      if (otl_digest_may(&dg, buf->g.data[i].id) &&
+          !otl_skip(f, &buf->g.data[i], c.flag, c.markset)) {
         for s: int64 in 0..n {
           var st: int64 = otl_off16(f, lk, lk + 6 + s * 2);
           if (st == 0) { continue; }
@@ -312,15 +360,15 @@ export fn font_gpos_apply(f: FontFace*, buf: FontBuffer*, lookups: FontVec<int32
           if (next >= 0) { break; }
         }
       }
-      if (next <= i) { i = i + 1; } else { i = next; }
+      if (next <= i) { i = i + 1; }
+      else { i = next; }
     }
   }
   font_vec_free<int64>(&c.pos);
 }
 
-/// Turns attachments into final offsets: a mark's offset becomes relative
-/// to its own pen position, and chains (mark on mark, cursive runs) add up.
-/// Call once after all GPOS lookups, for a left-to-right glyph order.
+/// turns attachments into final offsets: a mark's offset becomes relative to its own pen position
+/// and chains add up. call once after all GPOS lookups, for a left-to-right glyph order.
 export fn font_gpos_resolve(buf: FontBuffer*) {
   var n: int64 = buf->g.len;
   for i: int64 in 0..n {

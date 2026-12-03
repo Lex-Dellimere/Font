@@ -29,11 +29,12 @@ fn sample(b: FontBitmap*, c: int32, x: float32, y: float32) -> float32 {
   return (v[0] * (1.0 - tx) + v[1] * tx) * (1.0 - ty) + (v[2] * (1.0 - tx) + v[3] * tx) * ty;
 }
 
-// Fraction of pixels where inside/outside disagrees with a raster made at `up` times the size.
+// fraction of pixels where inside/outside disagrees with a raster made at `up` times the size.
 fn mismatch(f: FontFace*, g: int32, px: float32, up: int32, multi: bool) -> float64 {
   var d: FontBitmap;
   var ok: bool = false;
-  if (multi) { ok = font_glyph_msdf(f, g, px, 4.0, &d); } else { ok = font_glyph_sdf(f, g, px, 4.0, &d); }
+  if (multi) { ok = font_glyph_msdf(f, g, px, 4.0, &d); }
+  else { ok = font_glyph_sdf(f, g, px, 4.0, &d); }
   if (!ok) { return 0.0; }
   var r: FontBitmap;
   var s: float32 = px * (float32)up / (float32)f->upem;
@@ -47,7 +48,9 @@ fn mismatch(f: FontFace*, g: int32, px: float32, up: int32, multi: bool) -> floa
       var fx: float32 = ((float32)(x + r.x) + 0.5) / (float32)up - (float32)d.x;
       var fy: float32 = ((float32)(y + r.y) + 0.5) / (float32)up - (float32)d.y;
       var v: float32 = 0.0;
-      if (multi) { v = median3(sample(&d, 0, fx, fy), sample(&d, 1, fx, fy), sample(&d, 2, fx, fy)); }
+      if (multi) {
+        v = median3(sample(&d, 0, fx, fy), sample(&d, 1, fx, fy), sample(&d, 2, fx, fy));
+      }
       else { v = sample(&d, 0, fx, fy); }
       total = total + 1;
       if ((v >= 127.5) != (cov >= 128)) { bad = bad + 1; }
@@ -77,7 +80,10 @@ fn main() -> int32 {
   t_ok("msdf square", font_path_msdf(&p, 1.0, 1.0, 0.0, 0.0, 4.0, &b));
   t_eq("msdf channels", (int64)b.ch, 3);
   var c: int64 = (int64)(9 * 18 + 9) * 3;
-  t_ok("msdf centre inside", b.data[c] > (uint8)128 && b.data[c + 1] > (uint8)128 && b.data[c + 2] > (uint8)128);
+  t_ok(
+    "msdf centre inside",
+    b.data[c] > (uint8)128 && b.data[c + 1] > (uint8)128 && b.data[c + 2] > (uint8)128
+  );
   font_bitmap_free(&b);
   font_path_free(&p);
 
@@ -85,7 +91,10 @@ fn main() -> int32 {
   for fi in 0..2 {
     var n: int64 = 0;
     var data: uint8* = t_read_file(fonts[fi], &n);
-    if (data == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    if (data == 0) {
+      println("skip {fonts[fi]}: not installed");
+      continue;
+    }
     var f: FontFace;
     font_init(&f, data, n, 0);
     var text: string = "AMWkx&8@g";

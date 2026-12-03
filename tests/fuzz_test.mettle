@@ -1,10 +1,10 @@
-// Fuzzing: damaged fonts must not crash or hang; also run with `mbuild -p safe test fuzz`.
+// fuzzing: damaged fonts must not crash or hang. also run with `mbuild -p safe test fuzz`.
 import "font/font";
 import "tutil";
 import "std/io";
 import "std/mem";
 
-// Distance fields are slow on damaged glyphs with huge boxes, so each font gets a limited number.
+// distance fields are slow on damaged glyphs with huge boxes, so each font gets a limited number.
 var g_sdf_left: int32 = 0;
 
 fn exercise(p: uint8*, n: int64) {
@@ -43,7 +43,16 @@ fn exercise(p: uint8*, n: int64) {
   font_layout_free(&l);
   var a: FontAtlas;
   if (font_atlas_init(&a, 64, 64, 128, 1)) {
-    for k in 0..10 { font_atlas_glyph(&a, &f, font_glyph_index(&f, (uint32)(97 + k)), 20.0, k & 3, FONT_ATLAS_COVERAGE); }
+    for k in 0..10 {
+      font_atlas_glyph(
+        &a,
+        &f,
+        font_glyph_index(&f, (uint32)(97 + k)),
+        20.0,
+        k & 3,
+        FONT_ATLAS_COVERAGE
+      );
+    }
     font_atlas_free(&a);
   }
 }
@@ -57,7 +66,10 @@ fn main() -> int32 {
   for fi in 0..3 {
     var n: int64 = 0;
     var src: uint8* = t_read_file(fonts[fi], &n);
-    if (src == 0) { println("skip {fonts[fi]}: not installed"); continue; }
+    if (src == 0) {
+      println("skip {fonts[fi]}: not installed");
+      continue;
+    }
     var p: uint8* = (uint8*)malloc(n);
     var f0: FontFace;
     font_init(&f0, src, n, 0);
@@ -68,11 +80,16 @@ fn main() -> int32 {
       var m: int64 = n;
       var kind: uint64 = t_rand() % 4;
       var rec: int64 = 12 + (int64)(t_rand() % (uint64)ntab) * 16;
-      var off: int64 = ((int64)src[rec + 8] << 24) | ((int64)src[rec + 9] << 16) | ((int64)src[rec + 10] << 8) | (int64)src[rec + 11];
-      var len: int64 = ((int64)src[rec + 12] << 24) | ((int64)src[rec + 13] << 16) | ((int64)src[rec + 14] << 8) | (int64)src[rec + 15];
+      var off: int64 = ((int64)src[rec + 8] << 24) | ((int64)src[rec + 9] << 16) |
+          ((int64)src[rec + 10] << 8) | (int64)src[rec + 11];
+      var len: int64 = ((int64)src[rec + 12] << 24) | ((int64)src[rec + 13] << 16) |
+          ((int64)src[rec + 14] << 8) | (int64)src[rec + 15];
       if (len < 1) { len = 1; }
       if (kind == 0) {
-        for k in 0..16 { var at: int64 = off + (int64)(t_rand() % (uint64)len); if (at < n) { p[at] = (uint8)(t_rand() & 255); } }
+        for k in 0..16 {
+          var at: int64 = off + (int64)(t_rand() % (uint64)len);
+          if (at < n) { p[at] = (uint8)(t_rand() & 255); }
+        }
       } else if (kind == 1) {
         var lim: int64 = len;
         if (lim > 64) { lim = 64; }
@@ -80,7 +97,10 @@ fn main() -> int32 {
       } else if (kind == 2) {
         m = (int64)(t_rand() % (uint64)n);
       } else {
-        for k in 0..32 { var at: int64 = off + (int64)(t_rand() % (uint64)len); if (at < n) { p[at] = (uint8)255; } }
+        for k in 0..32 {
+          var at: int64 = off + (int64)(t_rand() % (uint64)len);
+          if (at < n) { p[at] = (uint8)255; }
+        }
       }
       exercise(p, m);
     }

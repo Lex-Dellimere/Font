@@ -1,4 +1,5 @@
-// Shared GSUB and GPOS tables: coverage, classes, script and feature lists, lookup flags, GDEF, context matching.
+// shared GSUB and GPOS tables: coverage, classes, script and feature lists, lookup flags, GDEF,
+// context matching.
 
 import "font/core/vec";
 import "font/sfnt/face";
@@ -13,7 +14,7 @@ export const OTL_IGNORE_LIG: uint32 = 4;
 export const OTL_IGNORE_MARK: uint32 = 8;
 export const OTL_MARK_SET: uint32 = 0x10;
 
-/// Coverage index of glyph g in the Coverage table at o, or -1.
+/// coverage index of glyph g in the Coverage table at o, or -1.
 export fn otl_coverage(f: FontFace*, o: int64, g: int32) -> int32 {
   if (o == 0) { return -1; }
   var fmt: uint32 = font_u16(f, o);
@@ -25,7 +26,9 @@ export fn otl_coverage(f: FontFace*, o: int64, g: int32) -> int32 {
     while (lo <= hi) {
       var mid: int64 = (lo + hi) / 2;
       var v: uint32 = font_u16(f, o + 4 + mid * 2);
-      if (gg < v) { hi = mid - 1; } else if (gg > v) { lo = mid + 1; } else { return (int32)mid; }
+      if (gg < v) { hi = mid - 1; }
+      else if (gg > v) { lo = mid + 1; }
+      else { return (int32)mid; }
     }
     return -1;
   }
@@ -37,14 +40,15 @@ export fn otl_coverage(f: FontFace*, o: int64, g: int32) -> int32 {
       var r: int64 = o + 4 + mid * 6;
       var s: uint32 = font_u16(f, r);
       var e: uint32 = font_u16(f, r + 2);
-      if (gg < s) { hi = mid - 1; } else if (gg > e) { lo = mid + 1; }
+      if (gg < s) { hi = mid - 1; }
+      else if (gg > e) { lo = mid + 1; }
       else { return (int32)(font_u16(f, r + 4) + (gg - s)); }
     }
   }
   return -1;
 }
 
-/// Class of glyph g in the ClassDef table at o (0 when not listed).
+/// class of glyph g in the ClassDef table at o (0 when not listed).
 export fn otl_class(f: FontFace*, o: int64, g: int32) -> int32 {
   if (o == 0) { return 0; }
   var fmt: uint32 = font_u16(f, o);
@@ -64,7 +68,8 @@ export fn otl_class(f: FontFace*, o: int64, g: int32) -> int32 {
       var r: int64 = o + 4 + mid * 6;
       var s: uint32 = font_u16(f, r);
       var e: uint32 = font_u16(f, r + 2);
-      if (gg < s) { hi = mid - 1; } else if (gg > e) { lo = mid + 1; }
+      if (gg < s) { hi = mid - 1; }
+      else if (gg > e) { lo = mid + 1; }
       else { return (int32)font_u16(f, r + 4); }
     }
   }
@@ -77,7 +82,7 @@ export fn otl_off16(f: FontFace*, base: int64, p: int64) -> int64 {
   return base + (int64)v;
 }
 
-/// GDEF glyph class (1 base, 2 ligature, 3 mark, 4 component; 0 unknown).
+/// GDEF glyph class (1 base, 2 ligature, 3 mark, 4 component, 0 unknown).
 export fn otl_glyph_class(f: FontFace*, g: int32) -> int32 {
   if (f->gdef == 0) { return 0; }
   return otl_class(f, otl_off16(f, f->gdef, f->gdef + 4), g);
@@ -99,7 +104,7 @@ fn in_mark_set(f: FontFace*, set: int32, g: int32) -> bool {
   return otl_coverage(f, sets + (int64)cov, g) >= 0;
 }
 
-/// True when a lookup with this flag (and mark set) skips glyph x.
+/// true when a lookup with this flag (and mark set) skips glyph x.
 export fn otl_skip(f: FontFace*, x: FontGlyph*, flag: uint32, markset: int32) -> bool {
   var c: uint8 = x->cls;
   if (c == (uint8)1 && (flag & OTL_IGNORE_BASE) != 0) { return true; }
@@ -113,7 +118,6 @@ export fn otl_skip(f: FontFace*, x: FontGlyph*, flag: uint32, markset: int32) ->
   return false;
 }
 
-
 fn find_script(f: FontFace*, list: int64, tag: uint32) -> int64 {
   var n: int64 = (int64)font_u16(f, list);
   for i: int64 in 0..n {
@@ -123,10 +127,8 @@ fn find_script(f: FontFace*, list: int64, tag: uint32) -> int64 {
   return 0;
 }
 
-/// Appends to `out` the lookup indices that the given features use for
-/// this script and language, in lookup order and without repeats.
-/// `table` is the GSUB or GPOS offset. Unknown scripts fall back to DFLT,
-/// then latn.
+/// appends to `out` the lookup indices that the features use for this script and language, in
+/// lookup order without repeats. `table` is the GSUB or GPOS offset. unknown scripts use DFLT.
 export fn otl_collect(f: FontFace*, table: int64, script: uint32, lang: uint32,
                       tags: uint32*, ntags: int32, out: FontVec<int32>*) {
   out->len = 0;
@@ -145,7 +147,10 @@ export fn otl_collect(f: FontFace*, table: int64, script: uint32, lang: uint32,
     var nl: int64 = (int64)font_u16(f, sc + 2);
     for i: int64 in 0..nl {
       var r: int64 = sc + 4 + i * 6;
-      if (font_u32(f, r) == lang) { ls = otl_off16(f, sc, r + 4); break; }
+      if (font_u32(f, r) == lang) {
+        ls = otl_off16(f, sc, r + 4);
+        break;
+      }
     }
   }
   if (ls == 0) { return; }
@@ -158,7 +163,10 @@ export fn otl_collect(f: FontFace*, table: int64, script: uint32, lang: uint32,
   var req: uint32 = font_u16(f, ls + 2);
   for k: int64 in -1..nfi {
     var fi: uint32 = 0;
-    if (k < 0) { fi = req; if (fi == 0xFFFF) { continue; } }
+    if (k < 0) {
+      fi = req;
+      if (fi == 0xFFFF) { continue; }
+    }
     else { fi = font_u16(f, ls + 6 + k * 2); }
     if ((int64)fi >= nfeat) { continue; }
     var fr: int64 = flist + 2 + (int64)fi * 6;
@@ -180,14 +188,13 @@ export fn otl_collect(f: FontFace*, table: int64, script: uint32, lang: uint32,
   font_vec_free<uint8>(&used);
 }
 
-/// Offset of lookup `index` in the table's LookupList (0 when bad).
+/// offset of lookup `index` in the table's LookupList (0 when bad).
 export fn otl_lookup(f: FontFace*, table: int64, index: int32) -> int64 {
   var llist: int64 = otl_off16(f, table, table + 8);
   if (llist == 0) { return 0; }
   if (index < 0 || (int64)index >= (int64)font_u16(f, llist)) { return 0; }
   return otl_off16(f, llist, llist + 2 + (int64)index * 2);
 }
-
 
 export struct OtlCtx {
   f: FontFace*;
@@ -196,7 +203,7 @@ export struct OtlCtx {
   flag: uint32;
   markset: int32;
   depth: int32;
-  gsub: bool;        // GSUB keeps ZWNJ visible to matching; GPOS skips it too
+  gsub: bool;        // GSUB keeps ZWNJ visible to matching. GPOS skips it too
   around: bool;      // matching backtrack or lookahead (ZWNJ is skipped there)
   work: int64;       // operations left before we give up (stops runaway fonts)
   limit: int64;      // most glyphs the buffer may grow to
@@ -204,7 +211,7 @@ export struct OtlCtx {
   pos: FontVec<int64>;
 }
 
-// Default ignorables (ZWJ, variation selectors, ...) are passed over while
+// default ignorables (ZWJ, variation selectors, ...) are passed over while
 // matching, except that ZWNJ stops GSUB matches (HarfBuzz auto-zwnj/zwj).
 fn ctx_skip(c: OtlCtx*, x: FontGlyph*) -> bool {
   if ((x->uflags & FONT_UF_DELETED) != (uint8)0) { return true; }
@@ -214,7 +221,7 @@ fn ctx_skip(c: OtlCtx*, x: FontGlyph*) -> bool {
   return otl_skip(c->f, x, c->flag, c->markset);
 }
 
-/// Next glyph after i that the current lookup does not skip, or -1.
+/// next glyph after i that the current lookup does not skip, or -1.
 export fn otl_next(c: OtlCtx*, i: int64) -> int64 {
   var j: int64 = i + 1;
   while (j < c->buf->g.len) {
@@ -224,7 +231,7 @@ export fn otl_next(c: OtlCtx*, i: int64) -> int64 {
   return -1;
 }
 
-/// Previous glyph before i that the current lookup does not skip, or -1.
+/// previous glyph before i that the current lookup does not skip, or -1.
 export fn otl_prev(c: OtlCtx*, i: int64) -> int64 {
   var j: int64 = i - 1;
   while (j >= 0) {
@@ -244,51 +251,87 @@ fn elem_match(c: OtlCtx*, how: int32, classdef: int64, base: int64, val: uint32,
   return otl_coverage(c->f, base + (int64)val, g) >= 0;
 }
 
-/// Matches `n` elements read as 16-bit values at p (input sequence, after
-/// the first glyph) forward from glyph i. On success fills c->pos with the
-/// matched positions (i first) and returns the last position, else -1.
-export fn otl_match_input(c: OtlCtx*, i: int64, n: int64, p: int64, how: int32, classdef: int64, base: int64) -> int64 {
+/// matches `n` 16-bit elements at p (after the first glyph) forward from glyph i. on success fills
+/// c->pos with the matched positions and returns the last one, else -1.
+export fn otl_match_input(
+  c: OtlCtx*,
+  i: int64,
+  n: int64,
+  p: int64,
+  how: int32,
+  classdef: int64,
+  base: int64
+) -> int64 {
   c->pos.len = 0;
   font_vec_push<int64>(&c->pos, i);
   var j: int64 = i;
   for k: int64 in 0..n {
     j = otl_next(c, j);
     if (j < 0) { return -1; }
-    if (!elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2), c->buf->g.data[j].id)) { return -1; }
+    if (!elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2), c->buf->g.data[j].id)) {
+      return -1;
+    }
     font_vec_push<int64>(&c->pos, j);
   }
   return j;
 }
 
-/// Matches a backtrack sequence (n values at p, nearest first) before i.
-export fn otl_match_back(c: OtlCtx*, i: int64, n: int64, p: int64, how: int32, classdef: int64, base: int64) -> bool {
+/// matches a backtrack sequence (n values at p, nearest first) before i.
+export fn otl_match_back(
+  c: OtlCtx*,
+  i: int64,
+  n: int64,
+  p: int64,
+  how: int32,
+  classdef: int64,
+  base: int64
+) -> bool {
   var j: int64 = i;
   c->around = true;
   for k: int64 in 0..n {
     j = otl_prev(c, j);
-    if (j < 0 || !elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2), c->buf->g.data[j].id)) { c->around = false; return false; }
+    if (j < 0 || !elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2),
+        c->buf->g.data[j].id)) {
+      c->around = false;
+      return false;
+    }
   }
   c->around = false;
   return true;
 }
 
-/// Matches a lookahead sequence (n values at p) after position e.
-export fn otl_match_ahead(c: OtlCtx*, e: int64, n: int64, p: int64, how: int32, classdef: int64, base: int64) -> bool {
+/// matches a lookahead sequence (n values at p) after position e.
+export fn otl_match_ahead(
+  c: OtlCtx*,
+  e: int64,
+  n: int64,
+  p: int64,
+  how: int32,
+  classdef: int64,
+  base: int64
+) -> bool {
   var j: int64 = e;
   c->around = true;
   for k: int64 in 0..n {
     j = otl_next(c, j);
-    if (j < 0 || !elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2), c->buf->g.data[j].id)) { c->around = false; return false; }
+    if (j < 0 || !elem_match(c, how, classdef, base, font_u16(c->f, p + k * 2),
+        c->buf->g.data[j].id)) {
+      c->around = false;
+      return false;
+    }
   }
   c->around = false;
   return true;
 }
 
-export struct OtlRule { recs: int64; nrec: int64; last: int64; }
+export struct OtlRule {
+  recs: int64;
+  nrec: int64;
+  last: int64;
+}
 
-/// Tries the context lookup sub-table at st (lookup type 5 in GSUB, 7 in
-/// GPOS, chained 6 / 8 when `chain`) at glyph i. On a match fills r and
-/// c->pos and returns true.
+/// tries the context lookup sub-table at st (type 5 in GSUB, 7 in GPOS, chained 6 / 8 when `chain`)
+/// at glyph i. on a match fills r and c->pos and returns true.
 export fn otl_context(c: OtlCtx*, st: int64, chain: bool, i: int64, r: OtlRule*) -> bool {
   var f: FontFace* = c->f;
   var fmt: uint32 = font_u16(f, st);
@@ -311,7 +354,8 @@ export fn otl_context(c: OtlCtx*, st: int64, chain: bool, i: int64, r: OtlRule*)
         sets = st + 10;
       } else {
         icd = otl_off16(f, st, st + 4);
-        bcd = icd; lcd = icd;
+        bcd = icd;
+        lcd = icd;
         sets = st + 6;
       }
       key = (int64)otl_class(f, icd, g);
@@ -389,9 +433,14 @@ export fn otl_context(c: OtlCtx*, st: int64, chain: bool, i: int64, r: OtlRule*)
   return false;
 }
 
-// Lookup digest (like hb_set_digest_t): three 64-bit masks; a glyph whose bit is missing cannot start any sub-table.
+// lookup digest (like hb_set_digest_t): three 64-bit masks. a glyph whose bit is missing cannot
+// start any sub-table.
 
-export struct OtlDigest { m0: uint64; m4: uint64; m9: uint64; }
+export struct OtlDigest {
+  m0: uint64;
+  m4: uint64;
+  m9: uint64;
+}
 
 fn dg_bits(lo: uint32, hi: uint32, shift: uint32) -> uint64 {
   var a: uint32 = lo >> shift;
@@ -399,7 +448,10 @@ fn dg_bits(lo: uint32, hi: uint32, shift: uint32) -> uint64 {
   if (b - a >= 63) { return 0xFFFFFFFFFFFFFFFF; }
   var m: uint64 = 0;
   var v: uint32 = a;
-  while (v <= b) { m = m | ((uint64)1 << (uint64)(v & 63)); v = v + 1; }
+  while (v <= b) {
+    m = m | ((uint64)1 << (uint64)(v & 63));
+    v = v + 1;
+  }
   return m;
 }
 
@@ -410,7 +462,9 @@ fn dg_add_range(d: OtlDigest*, lo: uint32, hi: uint32) {
 }
 
 fn dg_all(d: OtlDigest*) {
-  d->m0 = 0xFFFFFFFFFFFFFFFF; d->m4 = 0xFFFFFFFFFFFFFFFF; d->m9 = 0xFFFFFFFFFFFFFFFF;
+  d->m0 = 0xFFFFFFFFFFFFFFFF;
+  d->m4 = 0xFFFFFFFFFFFFFFFF;
+  d->m9 = 0xFFFFFFFFFFFFFFFF;
 }
 
 fn dg_coverage(f: FontFace*, d: OtlDigest*, o: int64) {
@@ -418,7 +472,10 @@ fn dg_coverage(f: FontFace*, d: OtlDigest*, o: int64) {
   var fmt: uint32 = font_u16(f, o);
   var n: int64 = (int64)font_u16(f, o + 2);
   if (fmt == 1) {
-    for i: int64 in 0..n { var g: uint32 = font_u16(f, o + 4 + i * 2); dg_add_range(d, g, g); }
+    for i: int64 in 0..n {
+      var g: uint32 = font_u16(f, o + 4 + i * 2);
+      dg_add_range(d, g, g);
+    }
   } else if (fmt == 2) {
     for i: int64 in 0..n {
       var lo: uint32 = font_u16(f, o + 4 + i * 6);
@@ -432,18 +489,24 @@ fn dg_coverage(f: FontFace*, d: OtlDigest*, o: int64) {
 
 export fn otl_digest_may(d: OtlDigest*, g: int32) -> bool {
   var u: uint64 = (uint64)(uint32)g;
-  return ((d->m0 >> (u & 63)) & 1) != 0 && ((d->m4 >> ((u >> 4) & 63)) & 1) != 0 && ((d->m9 >> ((u >> 9) & 63)) & 1) != 0;
+  return ((d->m0 >> (u & 63)) & 1) != 0 && ((d->m4 >> ((u >> 4) & 63)) & 1) != 0 &&
+      ((d->m9 >> ((u >> 9) & 63)) & 1) != 0;
 }
 
-/// Digest of the glyphs that can start a match in lookup lk (GSUB when
-/// gpos is false). Unknown sub-table kinds accept every glyph.
+/// digest of the glyphs that can start a match in lookup lk (GSUB when
+/// gpos is false). unknown sub-table kinds accept every glyph.
 export fn otl_lookup_digest(f: FontFace*, lk: int64, gpos: bool, d: OtlDigest*) {
-  d->m0 = 0; d->m4 = 0; d->m9 = 0;
+  d->m0 = 0;
+  d->m4 = 0;
+  d->m9 = 0;
   var typ: uint32 = font_u16(f, lk);
   var n: int64 = (int64)font_u16(f, lk + 4);
   var ext: uint32 = 7;
   var ctx: uint32 = 5;
-  if (gpos) { ext = 9; ctx = 7; }
+  if (gpos) {
+    ext = 9;
+    ctx = 7;
+  }
   for s: int64 in 0..n {
     var st: int64 = otl_off16(f, lk, lk + 6 + s * 2);
     if (st == 0) { continue; }

@@ -1,4 +1,4 @@
-// Benchmark: rasterising, SDF, shaping and layout speed; run with `mbuild bench`.
+// benchmark: rasterising, SDF, shaping and layout speed. run with `mbuild bench`.
 
 import "std/io";
 import "std/mem";
@@ -40,7 +40,8 @@ fn sdf(f: FontFace*, multi: bool) -> int64 {
   var count: int64 = 0;
   for cp in 33..127 {
     var g: int32 = font_glyph_index(f, (uint32)cp);
-    if (multi) { font_glyph_msdf(f, g, 32.0, 4.0, &b); } else { font_glyph_sdf(f, g, 32.0, 4.0, &b); }
+    if (multi) { font_glyph_msdf(f, g, 32.0, 4.0, &b); }
+    else { font_glyph_sdf(f, g, 32.0, 4.0, &b); }
     font_bitmap_free(&b);
     count = count + 1;
   }
@@ -57,7 +58,10 @@ fn main() -> int32 {
   for fi in 0..2 {
     var n: int64 = 0;
     var data: uint8* = read_file(fonts[fi], &n);
-    if (data == 0) { println("missing {fonts[fi]}"); return 1; }
+    if (data == 0) {
+      println("missing {fonts[fi]}");
+      return 1;
+    }
     var f: FontFace;
     font_init(&f, data, n, 0);
     res[fi * 6 + 0] = raster(&f, 16.0, 40);

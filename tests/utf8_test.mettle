@@ -3,7 +3,10 @@ import "font/core/utf8";
 import "tutil";
 import "std/mem";
 
-struct S { p: uint8*; n: int64; }
+struct S {
+  p: uint8*;
+  n: int64;
+}
 fn bs(xs: int32[..]) -> S {
   var r: S;
   r.p = (uint8*)malloc((int64)xs.length + 1);
@@ -44,7 +47,9 @@ fn main() -> int32 {
   while (cp <= 0x10FFFF) {
     if (cp < 0xD800 || cp > 0xDFFF) {
       var k: int32 = font_utf8_encode(cp, &buf[0]);
-      if (font_utf8_decode(&buf[0], (int64)k, 0, &used) == cp && used == (int64)k) { okc = okc + 1; }
+      if (font_utf8_decode(&buf[0], (int64)k, 0, &used) == cp && used == (int64)k) {
+        okc = okc + 1;
+      }
     }
     cp = cp + 1;
   }
@@ -56,7 +61,12 @@ fn main() -> int32 {
     for i: int64 in 0..n { p[i] = (uint8)(t_rand() & 255); }
     var i: int64 = 0;
     var steps: int64 = 0;
-    while (i < n) { font_utf8_decode(p, n, i, &used); if (used < 1) { break; } i = i + used; steps = steps + 1; }
+    while (i < n) {
+      font_utf8_decode(p, n, i, &used);
+      if (used < 1) { break; }
+      i = i + used;
+      steps = steps + 1;
+    }
     t_ok("fuzz progress", i == n && steps <= n);
   }
   free(p);

@@ -2,9 +2,13 @@
 
 import "std/mem";
 
-export struct FontVec<T> { data: T*; len: int64; cap: int64; }
+export struct FontVec<T> {
+  data: T*;
+  len: int64;
+  cap: int64;
+}
 
-/// Makes room for at least n elements. Returns false when memory runs out.
+/// makes room for at least n elements. returns false when memory runs out.
 export fn font_vec_reserve<T>(v: FontVec<T>*, n: int64) -> bool {
   if (n <= v->cap) { return true; }
   var nc: int64 = v->cap * 2;
@@ -19,7 +23,7 @@ export fn font_vec_reserve<T>(v: FontVec<T>*, n: int64) -> bool {
   return true;
 }
 
-/// Appends one element. Returns false when memory runs out.
+/// appends one element. returns false when memory runs out.
 export fn font_vec_push<T>(v: FontVec<T>*, x: T) -> bool {
   if (v->len >= v->cap) {
     if (!font_vec_reserve<T>(v, v->len + 1)) { return false; }
